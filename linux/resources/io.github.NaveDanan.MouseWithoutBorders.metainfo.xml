@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.NaveDanan.MouseWithoutBorders</id>
+  <name>Mouse Without Borders</name>
+  <summary>Share input, clipboard, and files across Linux and Windows PCs</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.navedanan">
+    <name>Nave Danan and contributors</name>
+  </developer>
+  <url type="homepage">https://github.com/NaveDanan/Mouse-Without-Borders-for-Linux</url>
+  <url type="bugtracker">https://github.com/NaveDanan/Mouse-Without-Borders-for-Linux/issues</url>
+  <description>
+    <p>
+      An independent Linux implementation and adaptation of PowerToys Mouse
+      Without Borders. It connects Linux and Windows PCs using
+      the native encrypted protocol and shares keyboard, pointer, text and PNG
+      clipboard input, and cross-screen file drag-and-drop.
+    </p>
+    <p>
+      Wayland input uses the desktop InputCapture and RemoteDesktop portals,
+      so the compositor remains in control and no root input helper is used.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.NaveDanan.MouseWithoutBorders.desktop</launchable>
+  <provides>
+    <binary>powertoys-mouse-without-borders</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.8.1" date="2026-12-08">
+      <description>
+        <p>Accept portable Windows shared keys and use its random-100k
+        encryption profile by default. Package the KDE portal dependency
+        for Nobara 44. Physical Windows and KDE testing is pending.</p>
+      </description>
+    </release>
+    <release version="0.8.0" date="2026-08-14">
+      <description>
+        <p>
+          Read screen-edge capture straight from the input devices so switching
+          machines no longer needs a desktop portal permission prompt after
+          every lock, and keep session setup off the command loop so grabbed
+          keyboards are always handed back promptly.
+        </p>
+      </description>
+    </release>
+    <release version="0.7.0" date="2026-08-14">
+      <description>
+        <p>
+          Add optional kernel-level input injection so a remote computer can
+          control, and log back into, a locked Linux screen that the desktop
+          portal cannot reach. Settings written by a newer release no longer
+          prevent an older one from starting.
+        </p>
+      </description>
+    </release>
+    <release version="0.6.0" date="2026-08-13">
+      <description>
+        <p>
+          Stay connected across suspend, resume and the lock screen. The lid
+          switch no longer bypasses the sleep inhibitor, suspend now closes the
+          control channels cleanly and rebuilds them the moment the system
+          wakes, and a slow handshake is no longer mistaken for a wrong
+          security key. Remote input recovers on its own after the screen is
+          unlocked instead of discarding the whole portal helper.
+        </p>
+      </description>
+    </release>
+    <release version="0.5.5" date="2026-08-13">
+      <description>
+        <p>
+          Keep suspend protection active across network reconnects, wake the
+          GNOME lock screen from remote input, and preserve live portal grants
+          across forced-suspend recovery to avoid unnecessary permission
+          prompts.
+        </p>
+      </description>
+    </release>
+    <release version="0.5.4" date="2026-08-13">
+      <description>
+        <p>
+          Capture Linux-origin file drags before the Wayland input handoff so
+          files reliably transfer to Windows, and add PowerToys-style visible
+          drop feedback with multi-monitor placement and clean cancellation.
+        </p>
+      </description>
+    </release>
+    <release version="0.5.3" date="2026-08-12">
+      <description>
+        <p>
+          Add encrypted cross-screen file drag-and-drop in both directions,
+          reveal auto-hidden Linux docks from remotely controlled pointers,
+          and keep connected Linux sessions available for remote wake with
+          forced-suspend reconnection and portal recovery.
+        </p>
+      </description>
+    </release>
+    <release version="0.5.2" date="2026-08-07">
+      <description>
+        <p>
+          Make top-bar Exit fully shut down input capture and every background
+          component without blocking GNOME Shell, and add DEB, RPM, and
+          AppImage packages for x86-64 and ARM64.
+        </p>
+      </description>
+    </release>
+    <release version="0.5.1" date="2026-08-07">
+      <description>
+        <p>
+          Make the top-bar Exit action stop every sharing path while retaining
+          only a disabled portal authorization session, and reuse that session
+          without another permission prompt when the application is relaunched.
+        </p>
+      </description>
+    </release>
+    <release version="0.5.0" date="2026-08-07">
+      <description>
+        <p>
+          Recover connections automatically after suspend, retain approved
+          input capture across UI relaunches, add Wake-on-LAN and lock-screen
+          wake packets, and complete bidirectional Windows-hosted input and
+          edge routing.
+        </p>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-08-07">
+      <description>
+        <p>
+          Add silent background update checks, update controls in Settings,
+          verified GitHub release downloads, automatic Debian package
+          installation, and relaunch only after the new version is installed.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.1" date="2026-08-07">
+      <description>
+        <p>
+          Add an Ubuntu top-bar indicator with Open, Settings, and Exit
+          actions. Closing the settings window now keeps Mouse Without Borders
+          running in the background until Exit is selected from the indicator.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-08-07">
+      <description>
+        <p>
+          Add the four-computer matrix, concurrent multi-PC connections,
+          directed input routing, multi-edge portal capture, four machine
+          shortcuts, full bottom-edge pointer reach, and background-launch
+          isolation for clipboard helpers.
+        </p>
+      </description>
+    </release>
+    <release version="0.2.1" date="2026-08-07">
+      <description>
+        <p>
+          Add compatibility with the final standalone Windows release, connect
+          the settings controls to the live service, and reuse approved portal
+          sessions across network reconnects.
+        </p>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-08-07">
+      <description>
+        <p>
+          Rebuild the settings window as the classic Mouse without Borders
+          form, and draw the computer matrix from the monitors this computer
+          really has so the thumbnail layout picks the screen edge that hands
+          the pointer to the other computer.
+        </p>
+      </description>
+    </release>
+    <release version="0.1.2" date="2026-08-06">
+      <description>
+        <p>Make connection listener restarts immediate and race-free.</p>
+      </description>
+    </release>
+    <release version="0.1.1" date="2026-08-06">
+      <description>
+        <p>Use the packaged systemd user service when the settings UI starts.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-08-06"/>
+  </releases>
+</component>

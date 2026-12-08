@@ -1,0 +1,62 @@
+Mouse Without Borders – Nobara 44 KDE tesztcsomag
+0.8.1-0.1.nobara44, x86_64
+
+Telepítés
+
+1. A ZIP-et másold a Nobara gépre, és csomagold ki egy mappába.
+2. A mappában jobb kattintás, majd Megnyitás terminálban.
+3. Futtasd ezt a parancsot.
+
+   bash install.sh
+
+A sudo a Nobara-fiókod jelszavát kéri. A telepítés után megnyílik az MWB.
+Később az alkalmazásmenü Mouse Without Borders pontjából indítható.
+
+Párosítás
+
+A Windows laptop MWB-beállításaiban látható gépnevet és ugyanazt a
+biztonsági kulcsot írd be. A megjelenítéshez hozzáadott szóközöket hagyd el.
+Ha a gépnév nem oldható fel, az IP Mappings lapon add meg a laptop
+IPv4-címét a gépneve mellett. A gépkártyák sorrendje egyezzen mindkét oldalon.
+A titkosítási profil random-100k legyen. Ez a Windows Portable forkunk profilja.
+Az új Linux-kulcs 12 karakteres. A meglévő, legalább 4 karakteres kulcsokat
+is elfogadja. A rövid kulcsokat könnyebb kitalálni.
+
+A KDE a távoli vezérléshez és bemenetátadáshoz engedélyt kérhet.
+A Use direct kernel input beállítás kezdetben maradjon kikapcsolva.
+
+Ellenőrzés
+
+Elsőként az egérrel és billentyűzettel válts a két gép között.
+Utána másolj rövid szöveget mindkét irányban, majd próbálj képernyőképet.
+Ezek fizikai Nobara–Windows ellenőrzése még hátravan.
+
+A fájláthúzás támogatása további munkát igényel. A Windows-forkunk saját,
+folytatható fájl- és mappaátviteli protokollt használ. A Linux-alap egyfájlos
+áthúzása ezzel eltér, ezért a csomaghoz ilyen kompatibilitást nem igazoltunk.
+
+Ha nem kapcsolódik, futtasd a következő parancsot, és másold be a kimenetét.
+
+   bash check-nobara.sh
+
+Ez verziókat és a KDE-portálok elérhetőségét listázza.
+
+A Nobara tűzfalának szüksége lehet a 15100–15101 TCP port engedélyezésére
+a laptop IP-címéről. A konkrét szabályt a laptop címéhez és az otthoni
+hálózat aktív tűzfalzónájához kell igazítani.
+
+Eltávolítás
+
+Az MWB tálcaikonján válaszd az Exit pontot, majd terminálban futtasd.
+
+   sudo dnf remove powertoys-mouse-without-borders
+
+Eredet
+
+Linux-alap a NaveDanan/Mouse-Without-Borders-for-Linux 0.8.0 verziója,
+2b0536791536c676b82d4c5f42a3ac9d7cd363d3 commit, MIT licenccel.
+https://github.com/NaveDanan/Mouse-Without-Borders-for-Linux
+
+A Nobara-csomag az El3ctro99-féle Windows Portable kulcskezeléséhez készült.
+Az upstream frissítéskeresése ebben az adaptációban alapértelmezésben ki van
+kapcsolva. A telepítéshez internet kell a DNF-függőségek letöltéséhez.
