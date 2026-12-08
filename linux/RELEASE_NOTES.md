@@ -1,3 +1,12 @@
+# 0.8.2 Hungarian Windows keyboard mapping
+
+Correct outgoing Y/Z, number-row punctuation and the ISO key for Hungarian
+Windows receivers. The target Windows layout defaults to hu in this Nobara
+adaptation and can be set to us in config.json. Existing settings gain the
+default without changing their shared key. Key-up and modifier flags remain
+paired. The Windows Hungarian MapVirtualKeyEx results supplied the reference
+vectors. Physical Hungarian typing still needs confirmation on the two PCs.
+
 # 0.8.1 Nobara 44 KDE test adaptation
 
 Pairing accepts the portable Windows fork's existing keys. Generated keys use

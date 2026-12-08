@@ -1062,6 +1062,7 @@ class MainWindow(Gtk.ApplicationWindow):
             "ip_mappings": self._mappings_text(),
             "port": int(self.port.get_value()),
             "crypto_profile": dropdown_value(self.profile),
+            "windows_keyboard_layout": self.config.windows_keyboard_layout,
         }
 
     def _apply(self) -> bool:

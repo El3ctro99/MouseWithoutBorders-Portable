@@ -28,6 +28,7 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.2" date="2026-12-08"><description><p>Correct Hungarian key codes sent to Windows, including Y/Z, punctuation and the ISO key.</p></description></release>
     <release version="0.8.1" date="2026-12-08">
       <description>
         <p>Accept portable Windows shared keys and use its random-100k

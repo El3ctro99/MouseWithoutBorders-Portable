@@ -145,8 +145,16 @@ EXTENDED_EVDEV = {
 }
 
 
-def evdev_to_windows(code: int, pressed: bool) -> tuple[int, int] | None:
-    vk = EVDEV_TO_VK.get(code)
+HUNGARIAN_EVDEV_TO_VK = {
+    **EVDEV_TO_VK,
+    11: 0xC0, 12: 0xBF, 21: 0x5A, 41: 0x30,
+    44: 0x59, 53: 0xBD, 86: 0xE2,
+}
+
+
+def evdev_to_windows(code: int, pressed: bool, layout: str = "us") -> tuple[int, int] | None:
+    mapping = HUNGARIAN_EVDEV_TO_VK if layout == "hu" else EVDEV_TO_VK
+    vk = mapping.get(code)
     if vk is None:
         return None
     flags = 0x01 if code in EXTENDED_EVDEV else 0

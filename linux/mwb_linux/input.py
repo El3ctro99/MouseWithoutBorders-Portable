@@ -1077,7 +1077,7 @@ class InputManager:
             LOGGER.debug("compositor wake injection unavailable: %s", exc)
 
     def _send_key(self, code: int, pressed: bool) -> None:
-        mapped = evdev_to_windows(code, pressed)
+        mapped = evdev_to_windows(code, pressed, self.config.windows_keyboard_layout)
         peer = self._peer_id(self.active_remote_name)
         if not mapped or not peer:
             return

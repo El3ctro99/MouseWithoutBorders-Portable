@@ -166,6 +166,7 @@ class Config:
     auto_connect: bool = True
     check_updates: bool = False
     crypto_profile: str = "random-100k"
+    windows_keyboard_layout: str = "hu"
     two_row: bool = False
     ip_mappings: str = ""
     other_options: dict[str, bool] = field(default_factory=dict)
@@ -251,6 +252,8 @@ class Config:
         return matrix
 
     def validate(self, require_connection: bool = False) -> None:
+        if self.windows_keyboard_layout not in ("hu", "us"):
+            raise ValueError("Windows keyboard layout must be hu or us")
         if not 1 <= int(self.port) <= 65534:
             raise ValueError("base port must be between 1 and 65534")
         if not self.machine_name.strip():

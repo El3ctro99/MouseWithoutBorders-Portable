@@ -1,5 +1,5 @@
 Mouse Without Borders – Nobara 44 KDE tesztcsomag
-0.8.1-0.1.nobara44, x86_64
+0.8.2-0.1.nobara44, x86_64
 
 Telepítés
 

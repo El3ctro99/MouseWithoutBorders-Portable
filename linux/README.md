@@ -1,7 +1,12 @@
 # Mouse Without Borders for Linux
 
+Version 0.8.2 corrects Hungarian key codes sent from Nobara to Windows. The
+Nobara adaptation defaults to a Hungarian Windows receiver. For an English
+receiver, set `windows_keyboard_layout` to `us` in the Linux config JSON.
+This option is preserved when applying settings. The default is `hu`.
+
 Download the Nobara 44 KDE x86-64 test ZIP from the
-[Nobara release](https://github.com/El3ctro99/MouseWithoutBorders-Portable/releases/tag/mwb-nobara-v0.8.1-test.1),
+[Nobara release](https://github.com/El3ctro99/MouseWithoutBorders-Portable/releases/tag/mwb-nobara-v0.8.2-test.1),
 extract it, open a terminal in its folder, and run `bash install.sh`.
 See [Hungarian installation instructions](nobara/OLVASS-EL.txt) and
 [validation and remaining work](docs/NOBARA44_VALIDATION.md).

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 package_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-rpm_name=powertoys-mouse-without-borders-0.8.1-0.1.nobara44.x86_64.rpm
+rpm_name=powertoys-mouse-without-borders-0.8.2-0.1.nobara44.x86_64.rpm
 
 if [[ $(id -u) -eq 0 ]]; then
     echo 'A bejelentkezett asztali felhasználóként indítsd: bash install.sh' >&2

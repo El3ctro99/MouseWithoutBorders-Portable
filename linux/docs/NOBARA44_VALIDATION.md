@@ -62,3 +62,12 @@ license, the Hungarian guide and `SHA256SUMS`. Run `bash install.sh` from the
 extracted folder in the signed-in Nobara 44 KDE Wayland session. It installs
 the RPM and KDE portal backend through DNF and launches the application.
 The installer needs internet access for runtime dependencies.
+
+## 0.8.2 Hungarian keyboard correction
+
+Windows Hungarian scan-to-VK mappings were queried on the laptop. The Linux
+sender now uses these mappings when windows_keyboard_layout is hu, the
+default in this adaptation. Explicit us settings survive reload and Apply.
+Regression checks cover key-down/up pairs, Y/Z, punctuation, the ISO key,
+modifier flags and the normal packet-send entry point. The physical receiver
+still needs the user's typing test.

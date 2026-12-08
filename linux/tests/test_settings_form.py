@@ -531,7 +531,7 @@ class UpdateUiTests(unittest.TestCase):
 
         MainWindow._finish_update_check(form, None, True, True)
 
-        form.update_status.set_text.assert_called_once_with("Up to date (0.8.1)")
+        form.update_status.set_text.assert_called_once_with("Up to date (0.8.2)")
 
     def test_new_version_is_announced_once(self):
         form = SimpleNamespace(
@@ -556,7 +556,7 @@ class UpdateUiTests(unittest.TestCase):
 
         form.present.assert_called_once_with()
         detail = dialog.set_detail.call_args.args[0]
-        self.assertIn("Current version: 0.8.1", detail)
+        self.assertIn("Current version: 0.8.2", detail)
         self.assertIn("Latest version: 0.8.0", detail)
         dialog.set_buttons.assert_called_once_with(["Later", "Download and Install"])
 
