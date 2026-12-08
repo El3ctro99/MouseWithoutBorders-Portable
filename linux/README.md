@@ -11,7 +11,7 @@ extract it, open a terminal in its folder, and run `bash install.sh`.
 See [Hungarian installation instructions](nobara/OLVASS-EL.txt) and
 [validation and remaining work](docs/NOBARA44_VALIDATION.md).
 
-This 0.8.1 Nobara 44 test adaptation is intended to pair with the
+This 0.8.2 Nobara 44 test adaptation is intended to pair with the
 El3ctro99/MouseWithoutBorders-Portable Windows fork. It accepts its existing
 4-or-more-character keys, generates 12-character keys, and defaults to the
 random-100k encryption profile. Short keys are easier to guess. Upstream
@@ -56,7 +56,7 @@ page. The release provides these files:
 | Distribution | x86-64 | ARM64 |
 | --- | --- | --- |
 | Debian/Ubuntu | `powertoys-mouse-without-borders_0.8.1_amd64.deb` | `powertoys-mouse-without-borders_0.8.1_arm64.deb` |
-| Fedora/RHEL-style | `powertoys-mouse-without-borders-0.8.1-0.1.nobara44.x86_64.rpm` | `powertoys-mouse-without-borders-0.8.1-0.1.nobara44.aarch64.rpm` |
+| Fedora/RHEL-style | `powertoys-mouse-without-borders-0.8.2-0.1.nobara44.x86_64.rpm` | `powertoys-mouse-without-borders-0.8.2-0.1.nobara44.aarch64.rpm` |
 | Portable AppImage | `Mouse-Without-Borders-0.8.1-x86_64.AppImage` | `Mouse-Without-Borders-0.8.1-aarch64.AppImage` |
 
 Debian or Ubuntu:
@@ -69,7 +69,7 @@ powertoys-mouse-without-borders
 Fedora or another RPM-based distribution:
 
 ```sh
-sudo dnf install ./powertoys-mouse-without-borders-0.8.1-0.1.nobara44.x86_64.rpm
+sudo dnf install ./powertoys-mouse-without-borders-0.8.2-0.1.nobara44.x86_64.rpm
 powertoys-mouse-without-borders
 ```
 

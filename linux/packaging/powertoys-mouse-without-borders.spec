@@ -96,6 +96,9 @@ install -m 0644 THIRD-PARTY-NOTICES.md \
 %{_udevrulesdir}/60-powertoys-mouse-without-borders-uinput.rules
 
 %changelog
+* Tue Dec 08 2026 El3ctro99 - 0.8.2-0.1.nobara44
+- Correct Hungarian Windows outgoing key codes, including the ISO key.
+
 * Tue Dec 08 2026 El3ctro99 - 0.8.1-0.1.nobara44
 - Accept portable Windows keys and use the matching random-100k profile.
 - Generate 12-character keys and select the KDE portal backend dependency.
