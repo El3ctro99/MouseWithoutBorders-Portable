@@ -1,0 +1,20 @@
+[
+  {
+    "secret": "abcd",
+    "magic": 1832883940,
+    "plaintext": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0\u002BPw==",
+    "encrypted": "VfEKXhHOV\u002BVo9U9zYfGhuwx3ENat8HVuGt9e9QNxKczadZhGOeOyhLo\u002B9bUhsOF7LdTGSifNeR0vdZSsUQ1V0LLOiQo6EE6uyo\u002B93Jwlya8AuRkMrXGBtsZIMhtjbNm/TXkTFe5K5Tqn63L73UqyUA=="
+  },
+  {
+    "secret": "abcdefgh2345",
+    "magic": 1970316566,
+    "plaintext": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0\u002BPw==",
+    "encrypted": "zfytdPBkDp6uB2OBCB0Gst4snwA5e77tApgkDc0NqPIXzI9lxVATQKLfmsV9fooiQJrs1SH8g/lac9mE/RjriZEDtkmT\u002BrXlWZXJvS7W8V8O6ksBW9/TZJdg6tgqTRix/CcSRARULIqev3qmJAjRog=="
+  },
+  {
+    "secret": "0123456789abcdef",
+    "magic": 1819183940,
+    "plaintext": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0\u002BPw==",
+    "encrypted": "SdQxyPMwQ5DAyspDAdgnFbTWGzASxGBkfOFcQbnxLxmEkQ0kH1sPH\u002Bq7mEQwpRnA8WYRuqa3hdKGCd1ZExKNgVuNVP0mYtx6ryNpwdlo/68LlxT96d/jyRxxHQD75ZdmVepaDjuYEvQVamuvKWFfww=="
+  }
+]
