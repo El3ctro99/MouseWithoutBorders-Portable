@@ -818,6 +818,18 @@ class LockScreenRecoveryTests(unittest.TestCase):
         # The lock explanation must survive a burst of remote mouse packets.
         self.assertEqual(messages, [])
 
+    def test_capture_init_failure_is_reported_before_injection_is_ready(self):
+        messages = []
+        manager = self.manager(messages=messages)
+        manager._inject_ready = False
+        manager._capture_ready = True
+        manager._capture_enabled = True
+        manager._bridge_event({"type": "response", "id": "capture",
+                               "ok": False, "error": "barrier rejected"})
+        self.assertIn("barrier rejected", messages[-1])
+        self.assertFalse(manager._capture_ready)
+        self.assertFalse(manager._capture_enabled)
+
     def test_a_genuine_portal_error_is_still_reported(self):
         messages = []
         manager = self.manager(messages=messages)

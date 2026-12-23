@@ -268,6 +268,10 @@ class MouseWithoutBordersService:
             previous.host_position != candidate.host_position
             or previous.host_zone != candidate.host_zone
             or previous.edge_switching != candidate.edge_switching
+            or previous.other_options.get("use_kernel_input")
+            != candidate.other_options.get("use_kernel_input")
+            or previous.other_options.get("use_kernel_capture")
+            != candidate.other_options.get("use_kernel_capture")
             or capture_targets(previous) != capture_targets(candidate)
         )
         clipboard_changed = (

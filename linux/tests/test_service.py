@@ -487,6 +487,23 @@ class ServiceTests(unittest.TestCase):
             self.assertTrue(service._connection_requested)
             replacement.start.assert_called_once_with()
 
+    def test_changing_either_input_backend_restarts_input_manager(self):
+        for option in ("use_kernel_input", "use_kernel_capture"):
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as directory:
+                config_path = Path(directory) / "config.json"
+                Config(host="windows", secret="0123456789abcdef",
+                       auto_connect=False).save(config_path)
+                service = MouseWithoutBordersService(config_path)
+                old_input = Mock()
+                service.input = old_input
+                candidate = Config.load(config_path)
+                candidate.other_options[option] = True
+                with patch.object(service, "_start_components") as start:
+                    service._replace_runtime_config(candidate)
+                old_input.stop.assert_called_once_with()
+                self.assertIsNone(service.input)
+                start.assert_called_once_with()
+
     def test_config_update_preserves_connection_intent(self):
         with tempfile.TemporaryDirectory() as directory:
             config_path = Path(directory) / "config.json"

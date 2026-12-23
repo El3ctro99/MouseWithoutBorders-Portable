@@ -676,6 +676,18 @@ class InputManager:
         if event.get("type") == "response":
             if not event.get("ok"):
                 error = str(event.get("error", "unknown"))
+                if event.get("id") == "capture":
+                    self._capture_ready = False
+                    self._capture_enabled = False
+                    LOGGER.warning("Screen-edge capture initialization failed (%s): %s",
+                                   self.capture_backend, error)
+                    self.status_callback(f"Screen-edge capture unavailable: {error}")
+                    return
+                if event.get("id") == "inject":
+                    LOGGER.warning("Input injection initialization failed (%s): %s",
+                                   self.inject_backend, error)
+                    self.status_callback(f"Remote input unavailable: {error}")
+                    return
                 if self.session_locked or not self._inject_ready:
                     # Every injection is refused while the compositor holds no
                     # input devices. That is expected, and the lock status
@@ -692,6 +704,9 @@ class InputManager:
             return
         event_type = event.get("event")
         if event_type == "capture_activated":
+            LOGGER.info("Capture activated: barrier=%s edge=%s cursor=%s target=%s",
+                        event.get("barrier_id"), event.get("edge"),
+                        event.get("cursor_position"), event.get("target"))
             # A null barrier ID means the portal could not identify an edge.
             # Experimental evdev capture uses 0, not null.
             if event.get("barrier_id", 0) is None:
@@ -931,6 +946,9 @@ class InputManager:
             bottom = max(int(zone.get("y", 0)) + int(zone.get("height", 0)) for zone in zones)
             self.width = max(1, right - left)
             self.height = max(1, bottom - top)
+        LOGGER.info("Screen-edge capture initialized: backend=%s zones=%s accepted=%s failed=%s",
+                    result.get("backend", self.capture_backend), zones,
+                    result.get("accepted_barriers", []), result.get("failed_barriers", []))
         self.status_callback("Screen-edge capture ready")
         self._capture_ready = True
         self._capture_enabled = True
