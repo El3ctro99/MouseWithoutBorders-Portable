@@ -140,8 +140,12 @@ LINUX_OPTIONS = (
     ),
     (
         "use_kernel_input",
-        "Use direct kernel input for both directions: works on the lock screen "
-        "and never asks for desktop portal permission",
+        "Use direct kernel input for incoming control (works on the lock screen)",
+    ),
+    (
+        "use_kernel_capture",
+        "Experimental: use estimated screen-edge capture without portal permission "
+        "(may switch before the cursor reaches the edge)",
     ),
 )
 

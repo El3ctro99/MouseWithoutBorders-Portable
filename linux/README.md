@@ -237,16 +237,17 @@ peer is sharing the desktop. A manual lock still locks.
 
 ### Controlling the lock screen
 
-**Use direct kernel input** replaces both portal paths at once: injection goes
-through `/dev/uinput` instead of the RemoteDesktop portal, and screen-edge
-capture reads `/dev/input` directly instead of the InputCapture portal. The compositor destroys portal sessions when the screen
+**Use direct kernel input for incoming control** replaces RemoteDesktop portal
+injection with `/dev/uinput`. Outgoing screen-edge capture uses the compositor's
+exact InputCapture barriers by default, even with kernel injection enabled.
+The compositor destroys portal sessions when the screen
 locks -- through the portal and through mutter's own private API alike -- so no
 portal client can type a password. A uinput device is indistinguishable from
 physical hardware at the evdev layer, so remote keyboard and mouse keep working
 on the lock screen and you can log back in from the remote computer.
 
 It is off by default because it steps outside the portal's per-session consent
-model: once enabled there is no permission prompt, and the packaged udev rule
+model: kernel injection needs no portal permission prompt, and the packaged udev rule
 lets **any** process running as a user in the `input` group synthesise input,
 including into the lock screen. That group already owns `/dev/input/event*`, so
 on most systems this grants no new physical-input access, but it is a real
@@ -255,23 +256,24 @@ widening and is worth understanding before enabling. Delete
 withdraw the capability. When `/dev/uinput` is not writable the application
 reports why and continues on the portal.
 
-Because neither direction is a portal session any more, nothing is destroyed
-by the lock screen and **no permission prompt is ever shown**, including after
-unlocking. Edge detection works differently from the portal's exact barriers:
-evdev reports raw device deltas before pointer acceleration, so the position
-estimate is clamped to the desktop exactly as the real cursor is, and a
-crossing is reported when an already-pinned pointer keeps pushing outward.
+The independent **Experimental: use estimated screen-edge capture without
+portal permission** option enables outgoing `/dev/input` capture. It is off by
+default, including for existing installations that enabled kernel input before
+this change. Raw device deltas do not include compositor acceleration, scaling,
+or pointer warps; an estimated cursor can reach the edge while the real cursor
+is still in the middle of the screen. Leave this option off for accurate
+switching. InputCapture permission may need to be granted again after unlocking.
 
-While capturing, the keyboard, mouse and touchpad are held exclusively with
+While using experimental kernel capture, the keyboard, mouse and touchpad are held exclusively with
 `EVIOCGRAB` so local input does not reach this desktop. Devices are handed back
 on release, on shutdown, if the process exits for any reason, and by a watchdog
 that ends a capture the application has stopped managing. Devices plugged in or
 removed are picked up automatically while capture is idle.
 
-When the screen does lock, remote input is reported as unavailable rather than
-silently dropped, and only the sessions the compositor actually destroyed are
-rebuilt once the session is unlocked again. Remote input injection restores
-itself from its saved RemoteDesktop token without a prompt. Screen-edge capture
+When the screen locks, kernel injection remains available. With portal
+injection, remote input is reported as unavailable rather than silently dropped,
+and only destroyed portal sessions are rebuilt once the session is unlocked.
+Portal injection restores itself from its saved RemoteDesktop token without a prompt. Screen-edge capture
 cannot do the same yet: InputCapture session persistence needs version 2 of
 that interface, and while xdg-desktop-portal has supported it since 1.21.1, no
 released desktop backend implements it, so that grant must be approved again.

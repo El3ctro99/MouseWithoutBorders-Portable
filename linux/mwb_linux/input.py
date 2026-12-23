@@ -692,8 +692,21 @@ class InputManager:
             return
         event_type = event.get("event")
         if event_type == "capture_activated":
+            # A null barrier ID means the portal could not identify an edge.
+            # Experimental evdev capture uses 0, not null.
+            if event.get("barrier_id", 0) is None:
+                LOGGER.warning("Ignoring capture activation without a known barrier")
+                if self.remote_active:
+                    self.release_local()
+                else:
+                    self._pending_remote_name = ""
+                    try:
+                        self.bridge.command("capture_release")
+                    except ConnectionError:
+                        pass
+                return
             self._activate_remote(
-                str(event.get("target", "")), str(event.get("edge", ""))
+                str(event.get("target") or ""), str(event.get("edge") or "")
             )
         elif event_type in ("capture_deactivated", "capture_disabled"):
             self.release_local()
@@ -956,9 +969,9 @@ class InputManager:
 
     @property
     def capture_backend(self) -> str:
-        """Return the screen-edge capture path the user configured."""
+        """Use compositor-owned barriers unless estimated capture is explicitly enabled."""
 
-        if self.config.other_options.get("use_kernel_input"):
+        if self.config.other_options.get("use_kernel_capture"):
             return "evdev"
         return "portal"
 

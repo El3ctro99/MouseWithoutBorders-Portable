@@ -998,9 +998,44 @@ class KernelInputBackendTests(unittest.TestCase):
 
         self.assertIn("boom", messages[-1])
 
-    def test_kernel_input_selects_the_evdev_capture_backend(self):
+    def test_existing_kernel_input_setting_keeps_exact_portal_capture(self):
         manager = self.manager(use_kernel_input=True)
+        self.assertEqual(manager.inject_backend, "uinput")
+        self.assertEqual(manager.capture_backend, "portal")
+        self.assertFalse(manager.config.other_options["use_kernel_capture"])
+
+    def test_estimated_capture_requires_its_own_opt_in(self):
+        manager = self.manager(use_kernel_capture=True)
         self.assertEqual(manager.capture_backend, "evdev")
+        self.assertEqual(manager.inject_backend, "portal")
+        manager = self.manager(use_kernel_input=True, use_kernel_capture=True)
+        self.assertEqual(manager.capture_backend, "evdev")
+        self.assertEqual(manager.inject_backend, "uinput")
+
+    def test_unknown_portal_barrier_never_switches_to_a_peer(self):
+        manager = self.manager(use_kernel_input=True)
+        manager.bridge = FakeBridge()
+        manager._pending_remote_name = "peer"
+        with patch.object(manager, "_activate_remote") as activate:
+            manager._bridge_event({
+                "type": "event", "event": "capture_activated",
+                "barrier_id": None, "edge": None, "target": None,
+            })
+        activate.assert_not_called()
+        self.assertFalse(manager.remote_active)
+        self.assertEqual(manager._pending_remote_name, "")
+        self.assertEqual(manager.bridge.commands[-1][0], "capture_release")
+
+    def test_known_portal_and_explicit_evdev_barriers_still_switch(self):
+        manager = self.manager()
+        with patch.object(manager, "_activate_remote") as activate:
+            for barrier in (1, 0):
+                manager._bridge_event({
+                    "type": "event", "event": "capture_activated",
+                    "barrier_id": barrier, "edge": "right", "target": "peer",
+                })
+        self.assertEqual(activate.call_count, 2)
+        activate.assert_called_with("peer", "right")
 
     def test_the_portal_capture_backend_remains_the_default(self):
         self.assertEqual(self.manager().capture_backend, "portal")
@@ -1019,7 +1054,8 @@ class KernelInputBackendTests(unittest.TestCase):
         manager.start()
 
         start = next(c for c in bridge.commands if c[0] == "start")
-        self.assertEqual(start[2]["capture_backend"], "evdev")
+        self.assertEqual(start[2]["capture_backend"], "portal")
+        self.assertEqual(start[2]["backend"], "uinput")
 
     def test_a_persistent_capture_session_raises_no_version_warning(self):
         messages = []

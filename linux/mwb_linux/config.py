@@ -61,6 +61,9 @@ OTHER_OPTION_DEFAULTS: dict[str, bool] = {
     # device, so remote control keeps working on the lock screen, at the cost
     # of leaving the portal's per-session consent model behind.
     "use_kernel_input": False,
+    # Raw relative deltas can drift from the compositor cursor. Do not enable
+    # estimated capture implicitly for existing kernel-injection users.
+    "use_kernel_capture": False,
 }
 
 #: Single-letter accelerators shown on the Other Options tab. ``Disable``
