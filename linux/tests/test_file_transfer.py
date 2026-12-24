@@ -37,6 +37,43 @@ class FileTransferTests(unittest.TestCase):
             destination_root=root,
         ), TransferPeer(name, machine_id, "local", profile.value)
 
+    def test_copied_file_offer_does_not_consume_drag_or_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "copied.txt"
+            path.write_bytes(b"hello")
+            manager, _peer = self._manager("linux", 10, root, CryptoProfile.LEGACY_50K)
+            manager.set_clipboard_file(path)
+            packet = manager.send_packet.call_args.args[0]
+            self.assertEqual(packet.type, PackageType.CLIPBOARD)
+            self.assertEqual(packet.dest, 255)
+            self.assertIsNone(manager._staged_file)
+            stream = Mock()
+            manager._send_requested_file(stream, 0)
+            manager._send_requested_file(stream, 0)
+            self.assertEqual(manager._clipboard_file, path)
+            self.assertEqual(stream.send.call_count, 4)
+            manager.set_clipboard_file(None)
+            self.assertIsNone(manager._clipboard_file)
+
+    def test_remote_clipboard_fetch_publishes_received_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "received.txt"
+            manager, _peer = self._manager("linux", 10, root, CryptoProfile.LEGACY_50K)
+            peer = TransferPeer("windows", 20, "local", "legacy-50k")
+            manager.peer_by_id = lambda _id: peer
+            manager.clipboard_received = Mock()
+            manager._download_direct = Mock(return_value=path)
+            manager._clipboard_pending = (20, 1)
+            manager._clipboard_generation = 1
+            manager._clipboard_download_worker()
+            manager._download_direct.assert_called_once_with(peer, post_action=0, clipboard=True)
+            self.assertEqual(manager.clipboard_received.call_args.args[0], path)
+            self.assertTrue(manager.clipboard_received.call_args.args[1]())
+            manager.set_clipboard_file(None)
+            self.assertFalse(manager.clipboard_received.call_args.args[1]())
+
     def test_secondary_socket_transfers_unaligned_file_for_every_crypto_profile(self):
         for profile in CryptoProfile:
             with self.subTest(profile=profile), tempfile.TemporaryDirectory() as directory:

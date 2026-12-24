@@ -13,6 +13,7 @@ import time
 from collections import deque
 from dataclasses import asdict, fields
 from pathlib import Path
+from collections.abc import Callable
 
 from .clipboard import ClipboardManager
 from .config import (
@@ -151,7 +152,8 @@ class MouseWithoutBordersService:
             self.power = PowerManager(self._prepare_for_sleep, self._session_locked)
         if self.clipboard is None and self.config.share_clipboard:
             self.clipboard = ClipboardManager(
-                self._broadcast, share_images=self.config.share_images
+                self._broadcast, share_images=self.config.share_images,
+                file_changed=self._local_clipboard_file_changed,
             )
         if self.file_transfer is None and self.config.share_images:
             self.file_transfer = FileTransferManager(
@@ -160,6 +162,7 @@ class MouseWithoutBordersService:
                 self._transfer_peer_by_id,
                 self._transfer_peer_by_address,
                 self._input_status,
+                clipboard_received=self._received_clipboard_file,
             )
         if self.input is None:
             self.input = InputManager(
@@ -189,6 +192,24 @@ class MouseWithoutBordersService:
             self.connection.start()
         else:
             self._set_status("disconnected", "Ready to connect")
+
+    def _local_clipboard_file_changed(self, path: Path | None) -> None:
+        if not self.file_transfer:
+            return
+        self.file_transfer.set_clipboard_file(path)
+        if path is not None and self.connection and self.connection.connected:
+            # Windows fetches the advertised large clipboard on a targeted
+            # MachineSwitched notification. Request the same clipboard sync
+            # immediately so it also works when Windows is the controller.
+            for peer in self.connection.peers:
+                packet = Packet()
+                packet.type = PackageType.MACHINE_SWITCHED
+                packet.dest = peer.machine_id
+                self._broadcast(packet)
+
+    def _received_clipboard_file(self, path: Path, still_current: Callable[[], bool]) -> None:
+        if self.clipboard:
+            self.clipboard.receive_file(path, still_current)
 
     def _broadcast(self, packet: Packet) -> None:
         """Route long-lived desktop features to the current network runtime."""
@@ -456,6 +477,7 @@ class MouseWithoutBordersService:
                 return
             self._recent_packet_ids.append(identity)
         if packet.type in (
+            PackageType.CLIPBOARD,
             PackageType.CLIPBOARD_DRAG_DROP,
             PackageType.CLIPBOARD_DRAG_DROP_OPERATION,
             PackageType.CLIPBOARD_DRAG_DROP_END,

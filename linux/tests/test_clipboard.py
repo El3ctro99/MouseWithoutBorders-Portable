@@ -1,9 +1,11 @@
 import os
 import random
 import threading
+import tempfile
+from pathlib import Path
 import unittest
 import zlib
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mwb_linux.clipboard import (
     ClipboardError,
@@ -11,6 +13,7 @@ from mwb_linux.clipboard import (
     CommandClipboard,
     decode_text,
     encode_text,
+    local_file_from_uri_list,
     trim_png,
 )
 
@@ -82,6 +85,28 @@ class ClipboardTests(unittest.TestCase):
         self.assertNotIn("GIO_LAUNCHED_DESKTOP_FILE", environment)
         self.assertNotIn("GIO_LAUNCHED_DESKTOP_FILE_PID", environment)
         self.assertNotIn("XDG_ACTIVATION_TOKEN", environment)
+
+    def test_single_file_uri_and_remote_echo_suppression(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "árvíz tükör.txt"
+            path.write_text("test")
+            uri = path.as_uri().encode()
+            self.assertEqual(local_file_from_uri_list(uri + b"\r\n"), path)
+            self.assertIsNone(local_file_from_uri_list(uri + b"\n" + uri))
+            self.assertIsNone(local_file_from_uri_list(b"file://remote/tmp/file"))
+            adapter = Mock()
+            adapter.available_types.return_value = ("text/uri-list", "text/plain")
+            adapter.get_file.return_value = path
+            changed = Mock()
+            manager = ClipboardManager(Mock(), adapter=adapter, file_changed=changed)
+            manager._poll_once()
+            changed.assert_called_once_with(path)
+            adapter.get_text.assert_not_called()
+            changed.reset_mock()
+            manager.receive_file(path, lambda: True)
+            manager._poll_once()
+            changed.assert_not_called()
+            adapter.set_file.assert_called_once_with(path)
 
     def test_unicode_round_trip(self):
         text = "PowerToys — שלום — こんにちは 👋\nsecond line"

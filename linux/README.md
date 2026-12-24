@@ -182,6 +182,12 @@ Disconnect, and Reconnect. Options with no Linux equivalent yet (for example
 Disable CAD) are stored so the form round-trips, and take effect as the matching
 feature lands.
 
+With **Share clipboard** and **Transfer file** checked, one regular file can
+also be copied with Ctrl+C and pasted on the other computer. The receiver
+prefetches it when the clipboard is advertised; the Linux receiver stores it
+in `Desktop/MouseWithoutBorders` and offers its local file URI for pasting.
+Multiple files and directories are not supported by this clipboard path.
+
 With **Transfer file** checked, one regular file can be dragged through a
 configured matrix edge in either direction between Linux and Windows. The file
 contents use Mouse Without Borders' separate encrypted base-port connection;

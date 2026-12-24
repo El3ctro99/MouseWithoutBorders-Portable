@@ -11,6 +11,8 @@ import threading
 import time
 import zlib
 from collections.abc import Callable
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from .protocol import ID_ALL, Packet, PackageType
 
@@ -80,6 +82,28 @@ def trim_png(data: bytes) -> bytes:
     return data[: marker + 8] if marker >= 4 else data.rstrip(b"\0")
 
 
+def local_file_from_uri_list(data: bytes) -> Path | None:
+    """Accept exactly one existing local regular file, never a remote URI."""
+    try:
+        entries = [
+            line.strip() for line in data.decode("utf-8").splitlines()
+            if line.strip() and not line.startswith("#")
+        ]
+        if len(entries) != 1:
+            return None
+        uri = urlsplit(entries[0])
+        if uri.scheme != "file" or uri.netloc not in ("", "localhost"):
+            return None
+        if uri.query or uri.fragment:
+            return None
+        path = Path(unquote(uri.path, errors="strict"))
+        if not path.is_absolute() or not path.is_file():
+            return None
+        return path.resolve()
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+
 class CommandClipboard:
     """Clipboard access using standard Wayland/X11 command-line clients."""
 
@@ -126,6 +150,25 @@ class CommandClipboard:
             ["xclip", "-selection", "clipboard", "-t", "TARGETS", "-o"]
         )
         return tuple(output.decode(errors="replace").splitlines())
+
+    def get_file(self) -> Path | None:
+        command = (
+            ["xclip", "-selection", "clipboard", "-t", "text/uri-list", "-o"]
+            if self.use_x11
+            else ["wl-paste", "--type", "text/uri-list"]
+        )
+        try:
+            return local_file_from_uri_list(self._run(command))
+        except ClipboardError:
+            return None
+
+    def set_file(self, path: Path) -> None:
+        command = (
+            ["xclip", "-selection", "clipboard", "-t", "text/uri-list", "-i"]
+            if self.use_x11
+            else ["wl-copy", "--type", "text/uri-list"]
+        )
+        self._run(command, (path.resolve().as_uri() + "\r\n").encode("utf-8"))
 
     def get_text(self) -> str | None:
         try:
@@ -180,10 +223,14 @@ class ClipboardManager:
         *,
         share_images: bool = True,
         adapter: CommandClipboard | None = None,
+        file_changed: Callable[[Path | None], None] | None = None,
     ) -> None:
         self.send_packet = send_packet
         self.share_images = share_images
         self.adapter = adapter
+        self.file_changed = file_changed
+        self._last_file: Path | None = None
+        self._clipboard_lock = threading.RLock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_digest: bytes | None = None
@@ -215,24 +262,53 @@ class ClipboardManager:
     def _watch_loop(self) -> None:
         while not self._stop.wait(0.75):
             try:
-                types = self.adapter.available_types()
-                if self._stop.is_set():
-                    break
-                if any("text" in item.lower() or item == "UTF8_STRING" for item in types):
-                    text = self.adapter.get_text()
-                    if self._stop.is_set():
-                        break
-                    if text is not None:
-                        self._maybe_send(text.encode("utf-8"), image=False)
-                        continue
-                if self.share_images and any("image/png" in item.lower() for item in types):
-                    image = self.adapter.get_image()
-                    if self._stop.is_set():
-                        break
-                    if image:
-                        self._maybe_send(image, image=True)
-            except ClipboardError as exc:
+                with self._clipboard_lock:
+                    self._poll_once()
+            except (ClipboardError, OSError, ConnectionError) as exc:
                 LOGGER.debug("clipboard poll failed: %s", exc)
+
+    def _poll_once(self) -> None:
+        types = self.adapter.available_types()
+        if self._stop.is_set():
+            return
+        if any(item.lower() == "text/uri-list" for item in types):
+            path = self.adapter.get_file() if self.share_images and self.file_changed else None
+            if self._stop.is_set():
+                return
+            if path != self._last_file:
+                if self.file_changed:
+                    self.file_changed(path)
+                self._last_file = path
+            self._last_digest = None
+            # A file-manager selection may also advertise plain text. Never
+            # broadcast its local path as if it were normal clipboard text.
+            return
+        if self._last_file is not None:
+            self._last_file = None
+            if self.file_changed:
+                self.file_changed(None)
+        if any("text" in item.lower() or item == "UTF8_STRING" for item in types):
+            text = self.adapter.get_text()
+            if not self._stop.is_set() and text is not None:
+                self._maybe_send(text.encode("utf-8"), image=False)
+                return
+        if self.share_images and any("image/png" in item.lower() for item in types):
+            image = self.adapter.get_image()
+            if not self._stop.is_set() and image:
+                self._maybe_send(image, image=True)
+
+    def receive_file(self, path: Path, still_current: Callable[[], bool]) -> None:
+        with self._clipboard_lock:
+            if self._stop.is_set() or not self.adapter or not still_current():
+                return
+            try:
+                self.adapter.set_file(path)
+                # The next poll sees the same URI, so it will not re-advertise
+                # the downloaded file back to the sending computer.
+                self._last_file = path.resolve()
+                self._last_digest = None
+            except (ClipboardError, OSError) as exc:
+                LOGGER.warning("could not set received file on clipboard: %s", exc)
 
     def _maybe_send(self, content: bytes, *, image: bool) -> None:
         if self._stop.is_set():
@@ -243,6 +319,8 @@ class ClipboardManager:
         self._last_digest = digest
         if digest == self._remote_digest and time.monotonic() < self._remote_until:
             return
+        if self.file_changed:
+            self.file_changed(None)
         payload = content if image else encode_text(content.decode("utf-8"))
         if len(payload) > 1024 * 1024:
             LOGGER.warning("clipboard item exceeds instant-transfer limit; not sent")
@@ -265,6 +343,10 @@ class ClipboardManager:
         self.send_packet(end)
 
     def receive(self, data: bytes, *, image: bool) -> None:
+        with self._clipboard_lock:
+            self._receive(data, image=image)
+
+    def _receive(self, data: bytes, *, image: bool) -> None:
         try:
             if image:
                 content = trim_png(data)
@@ -277,5 +359,8 @@ class ClipboardManager:
             digest = hashlib.sha256((b"I" if image else b"T") + digest_content).digest()
             self._remote_digest = self._last_digest = digest
             self._remote_until = time.monotonic() + 2.0
+            self._last_file = None
+            if self.file_changed:
+                self.file_changed(None)
         except (ClipboardError, UnicodeError) as exc:
             LOGGER.warning("rejected remote clipboard data: %s", exc)

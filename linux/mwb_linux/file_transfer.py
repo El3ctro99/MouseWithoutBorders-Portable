@@ -180,6 +180,7 @@ class FileTransferManager:
         drag_probe: Callable[[], Path | None] = probe_dragged_file,
         destination_root: Path | None = None,
         visual_feedback: bool = True,
+        clipboard_received: Callable[[Path, Callable[[], bool]], None] | None = None,
     ) -> None:
         self.config = config
         self.send_packet = send_packet
@@ -189,6 +190,12 @@ class FileTransferManager:
         self.drag_probe = drag_probe
         self.destination_root = destination_root
         self.visual_feedback = visual_feedback
+        self.clipboard_received = clipboard_received
+        self._clipboard_file: Path | None = None
+        self._clipboard_generation = 0
+        self._clipboard_pending: tuple[int, int] | None = None
+        self._clipboard_download_running = False
+        self._clipboard_expected_push: tuple[int, int, float] | None = None
         self._stop = threading.Event()
         self._listener: socket.socket | None = None
         self._listener_thread: threading.Thread | None = None
@@ -288,6 +295,10 @@ class FileTransferManager:
         with self._lock:
             self._client_sockets.clear()
             self._client_threads.clear()
+            self._clipboard_file = None
+            self._clipboard_generation += 1
+            self._clipboard_pending = None
+            self._clipboard_expected_push = None
             self._staged_file = None
             self._remote_source_id = ID_NONE
             self._remote_drop_active = False
@@ -298,10 +309,90 @@ class FileTransferManager:
             self._drag_candidate_until = 0.0
             self._candidate_stage_running = False
 
+    def set_clipboard_file(self, path: Path | None) -> None:
+        """Stage a file copied locally, independently of drag-and-drop."""
+        with self._lock:
+            self._clipboard_generation += 1
+            self._clipboard_pending = None
+            self._clipboard_expected_push = None
+            self._clipboard_file = (
+                path.resolve() if path is not None and path.is_file() else None
+            )
+            available = self._clipboard_file is not None
+        if available and self.enabled and self.config.share_clipboard:
+            packet = Packet()
+            packet.type = PackageType.CLIPBOARD
+            packet.dest = ID_ALL
+            self.send_packet(packet)
+
+    def _clipboard_current(self, generation: int) -> bool:
+        with self._lock:
+            return (
+                not self._stop.is_set() and self.config.share_clipboard
+                and self.enabled and generation == self._clipboard_generation
+            )
+
+    def _offer_remote_clipboard(self, source_id: int) -> None:
+        if not self.clipboard_received or not self.config.share_clipboard:
+            return
+        if source_id in (ID_NONE, ID_ALL) or not self.peer_by_id(source_id):
+            return
+        with self._lock:
+            self._clipboard_generation += 1
+            self._clipboard_file = None
+            self._clipboard_expected_push = None
+            self._clipboard_pending = (source_id, self._clipboard_generation)
+            if self._clipboard_download_running:
+                return
+            self._clipboard_download_running = True
+        threading.Thread(
+            target=self._clipboard_download_worker, name="mwb-clipboard-file", daemon=True
+        ).start()
+
+    def _publish_clipboard_file(self, path: Path, generation: int) -> None:
+        if self.clipboard_received and self._clipboard_current(generation):
+            self.clipboard_received(path, lambda: self._clipboard_current(generation))
+
+    def _clipboard_download_worker(self) -> None:
+        while True:
+            with self._lock:
+                pending = self._clipboard_pending
+                self._clipboard_pending = None
+                if pending is None or self._stop.is_set():
+                    self._clipboard_download_running = False
+                    return
+            source_id, generation = pending
+            peer = self.peer_by_id(source_id)
+            if not peer or not self._clipboard_current(generation):
+                continue
+            try:
+                path = self._download_direct(peer, post_action=0, clipboard=True)
+                self._publish_clipboard_file(path, generation)
+            except (OSError, EOFError) as exc:
+                with self._lock:
+                    if not self._clipboard_current(generation):
+                        continue
+                    self._clipboard_expected_push = (source_id, generation, time.monotonic() + 30)
+                request = Packet()
+                request.type = PackageType.CLIPBOARD_ASK
+                request.dest = source_id
+                request.machine_name = self.config.machine_name
+                request.post_action = 0
+                try:
+                    self.send_packet(request)
+                except (OSError, ConnectionError) as send_error:
+                    LOGGER.debug("clipboard file request failed: %s (%s)", send_error, exc)
+            except (FileTransferError, ValueError) as exc:
+                LOGGER.debug("remote clipboard file unavailable: %s", exc)
+
     def process_packet(self, packet: Packet) -> None:
         """Advance the PowerToys drag state from one control packet."""
 
         if not self.enabled or self._stop.is_set():
+            return
+        if packet.type == PackageType.CLIPBOARD:
+            if packet.dest in (self.config.machine_id, ID_ALL):
+                self._offer_remote_clipboard(packet.src)
             return
         if packet.type == PackageType.CLIPBOARD_DRAG_DROP:
             if packet.src not in (ID_NONE, ID_ALL):
@@ -338,7 +429,7 @@ class FileTransferManager:
             and packet.dest in (self.config.machine_id, ID_ALL)
             and packet.src not in (ID_NONE, ID_ALL)
         ):
-            self._start_upload(packet.src)
+            self._start_upload(packet.src, packet.post_action)
             return
         if (
             packet.type == PackageType.EXPLORER_DRAG_DROP
@@ -693,7 +784,7 @@ class FileTransferManager:
         except (OSError, ConnectionError):
             pass
 
-    def _start_upload(self, destination_id: int) -> None:
+    def _start_upload(self, destination_id: int, post_action: int = 0) -> None:
         """Honor PowerToys' reverse-push fallback for a staged local file."""
 
         with self._lock:
@@ -701,12 +792,13 @@ class FileTransferManager:
                 self._staged_file is not None
                 and time.monotonic() <= self._staged_until
             )
-            if self._stop.is_set() or not staged or self._upload_running:
+            copied = post_action == 0 and self._clipboard_file is not None and self.config.share_clipboard
+            if self._stop.is_set() or not (staged or copied) or self._upload_running:
                 return
             self._upload_running = True
         threading.Thread(
             target=self._upload_worker,
-            args=(destination_id,),
+            args=(destination_id, post_action),
             name="mwb-file-upload",
             daemon=True,
         ).start()
@@ -746,14 +838,27 @@ class FileTransferManager:
                 raise FileTransferError("file connection is not from an authenticated peer")
             stream, request = self._handshake(client, peer, push=True)
             if request.type == PackageType.CLIPBOARD_PUSH:
+                clipboard_generation = None
                 with self._lock:
+                    pending = self._clipboard_expected_push
+                    if (
+                        request.post_action == 0 and pending
+                        and pending[0] == peer.machine_id and time.monotonic() <= pending[2]
+                        and self._clipboard_current(pending[1])
+                    ):
+                        clipboard_generation = pending[1]
+                        self._clipboard_expected_push = None
                     expected = (
                         self._expected_push_id == peer.machine_id
                         and time.monotonic() <= self._expected_push_until
                     )
-                    if expected:
+                    if expected and clipboard_generation is None:
                         self._expected_push_id = ID_NONE
                         self._expected_push_until = 0.0
+                if clipboard_generation is not None:
+                    destination = self._receive_file(stream, peer, clipboard=True)
+                    self._publish_clipboard_file(destination, clipboard_generation)
+                    return
                 if not expected:
                     raise FileTransferError("peer pushed a file without a pending drop")
                 destination = self._receive_file(stream, peer)
@@ -761,7 +866,7 @@ class FileTransferManager:
                     f"Received {destination.name} in {destination.parent}"
                 )
             elif request.type == PackageType.CLIPBOARD:
-                self._send_staged_file(stream)
+                self._send_requested_file(stream, request.post_action)
             else:
                 raise FileTransferError("unexpected file connection request")
         except (OSError, EOFError, ValueError, FileTransferError) as exc:
@@ -779,7 +884,7 @@ class FileTransferManager:
                 self._client_sockets.discard(client)
                 self._client_threads.discard(threading.current_thread())
 
-    def _upload_worker(self, destination_id: int) -> None:
+    def _upload_worker(self, destination_id: int, post_action: int = 0) -> None:
         peer = self.peer_by_id(destination_id)
         stream: EncryptedSocket | None = None
         raw: socket.socket | None = None
@@ -790,8 +895,8 @@ class FileTransferManager:
             raw.settimeout(30)
             with self._lock:
                 self._client_sockets.add(raw)
-            stream, _response = self._handshake(raw, peer, push=True)
-            self._send_staged_file(stream)
+            stream, _response = self._handshake(raw, peer, push=True, post_action=post_action)
+            self._send_requested_file(stream, post_action)
         except (OSError, EOFError, ValueError, FileTransferError) as exc:
             if not self._stop.is_set():
                 self.status_callback(f"File transfer failed: {exc}")
@@ -854,7 +959,7 @@ class FileTransferManager:
                 self._download_running = False
                 self._remote_source_id = ID_NONE
 
-    def _download_direct(self, peer: TransferPeer) -> Path:
+    def _download_direct(self, peer: TransferPeer, *, post_action: int = TRANSFER_POST_ACTION_DESKTOP, clipboard: bool = False) -> Path:
         raw = socket.create_connection((peer.address, self.config.port), timeout=8)
         raw.settimeout(30)
         with self._lock:
@@ -865,9 +970,9 @@ class FileTransferManager:
                 raw,
                 peer,
                 push=False,
-                post_action=TRANSFER_POST_ACTION_DESKTOP,
+                post_action=post_action,
             )
-            return self._receive_file(stream, peer)
+            return self._receive_file(stream, peer, clipboard=clipboard)
         finally:
             if stream is not None:
                 stream.close()
@@ -909,6 +1014,16 @@ class FileTransferManager:
             raise FileTransferError("file handshake does not match the control connection")
         return stream, incoming
 
+    def _send_requested_file(self, stream: EncryptedSocket, post_action: int) -> None:
+        with self._lock:
+            copied = self._clipboard_file if post_action == 0 and self.config.share_clipboard else None
+        if copied is not None:
+            if not copied.is_file():
+                raise FileTransferError("the copied file is no longer available")
+            self._send_file(stream, copied)
+            return
+        self._send_staged_file(stream)
+
     def _send_staged_file(self, stream: EncryptedSocket) -> None:
         with self._lock:
             path = self._staged_file
@@ -917,8 +1032,14 @@ class FileTransferManager:
             self._staged_until = 0.0
         if not valid or path is None or not path.is_file():
             raise FileTransferError("no dragged file is available")
+        self._send_file(stream, path)
+
+    def _send_file(self, stream: EncryptedSocket, path: Path) -> None:
         size = path.stat().st_size
-        self._send_header(stream, size, windows_safe_name(path.name))
+        filename = windows_safe_name(path.name)
+        if filename.casefold() in ('image', 'text'):
+            filename += '.file'
+        self._send_header(stream, size, filename)
         with path.open("rb") as source:
             remaining = size
             while remaining >= TRANSFER_CHUNK_SIZE:
@@ -943,7 +1064,7 @@ class FileTransferManager:
             raise FileTransferError("the filename is too long for Mouse Without Borders")
         stream.send(encoded.ljust(CLIPBOARD_HEADER_SIZE, b"\0"))
 
-    def _receive_file(self, stream: EncryptedSocket, peer: TransferPeer) -> Path:
+    def _receive_file(self, stream: EncryptedSocket, peer: TransferPeer, *, clipboard: bool = False) -> Path:
         header = stream.receive(CLIPBOARD_HEADER_SIZE)
         try:
             value = header.decode("utf-16le").rstrip("\x00")
@@ -953,6 +1074,10 @@ class FileTransferManager:
             raise FileTransferError("peer sent an invalid file header") from exc
         if size < 0:
             raise FileTransferError("peer announced a negative file size")
+        if clipboard and remote_path.casefold() in ('image', 'text'):
+            # The native large-clipboard announcement also describes text and
+            # images. Do not write either of those payloads as a regular file.
+            raise FileTransferError('announcement was not a file')
         filename = safe_remote_name(remote_path)
         root = self.destination_root or desktop_directory() / "MouseWithoutBorders"
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
