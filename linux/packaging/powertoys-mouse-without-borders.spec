@@ -4,7 +4,7 @@
 
 Name:           powertoys-mouse-without-borders
 Version:        @VERSION@
-Release:        0.4.nobara44%{?dist}
+Release:        0.5.nobara44%{?dist}
 Summary:        MWB Linux client adapted for Nobara 44 and the portable Windows fork
 License:        MIT
 URL:            https://github.com/NaveDanan/Mouse-Without-Borders-for-Linux
@@ -98,6 +98,9 @@ install -m 0644 THIRD-PARTY-NOTICES.md \
 %{_udevrulesdir}/60-powertoys-mouse-without-borders-uinput.rules
 
 %changelog
+* Thu Dec 31 2026 El3ctro99 - 0.8.2-0.5.nobara44
+- Dispatch tray menu clicks once so the settings window can be closed.
+
 * Thu Dec 31 2026 El3ctro99 - 0.8.2-0.4.nobara44
 - Add in-app updates from the Nobara GitHub release channel.
 

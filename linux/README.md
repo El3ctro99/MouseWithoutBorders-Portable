@@ -64,7 +64,7 @@ page. The release provides these files:
 | Distribution | x86-64 | ARM64 |
 | --- | --- | --- |
 | Debian/Ubuntu | `powertoys-mouse-without-borders_0.8.1_amd64.deb` | `powertoys-mouse-without-borders_0.8.1_arm64.deb` |
-| Fedora/RHEL-style | `powertoys-mouse-without-borders-0.8.2-0.4.nobara44.x86_64.rpm` | `powertoys-mouse-without-borders-0.8.2-0.4.nobara44.aarch64.rpm` |
+| Fedora/RHEL-style | `powertoys-mouse-without-borders-0.8.2-0.5.nobara44.x86_64.rpm` | `powertoys-mouse-without-borders-0.8.2-0.5.nobara44.aarch64.rpm` |
 | Portable AppImage | `Mouse-Without-Borders-0.8.1-x86_64.AppImage` | `Mouse-Without-Borders-0.8.1-aarch64.AppImage` |
 
 Debian or Ubuntu:
@@ -77,7 +77,7 @@ powertoys-mouse-without-borders
 Fedora or another RPM-based distribution:
 
 ```sh
-sudo dnf install ./powertoys-mouse-without-borders-0.8.2-0.4.nobara44.x86_64.rpm
+sudo dnf install ./powertoys-mouse-without-borders-0.8.2-0.5.nobara44.x86_64.rpm
 powertoys-mouse-without-borders
 ```
 

@@ -1,5 +1,5 @@
 Mouse Without Borders – Nobara 44 KDE tesztcsomag
-0.8.2-0.4.nobara44, x86_64
+0.8.2-0.5.nobara44, x86_64
 
 KDE Waylanden az MWB közvetlenül a Wayland vágólapját használja.
 

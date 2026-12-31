@@ -362,7 +362,7 @@ class TopBarIndicator:
         elif method == "Event":
             item_id, event, _data, _timestamp = values
             invocation.return_value(None)
-            GLib.idle_add(self.activate_menu_item, item_id, event)
+            GLib.idle_add(self._dispatch_menu_event, item_id, event)
         elif method == "EventGroup":
             events = values[0]
             errors = [
@@ -373,7 +373,7 @@ class TopBarIndicator:
             invocation.return_value(GLib.Variant("(ai)", (errors,)))
             for item_id, event, _data, _timestamp in events:
                 if item_id not in errors:
-                    GLib.idle_add(self.activate_menu_item, item_id, event)
+                    GLib.idle_add(self._dispatch_menu_event, item_id, event)
         elif method == "AboutToShow":
             invocation.return_value(GLib.Variant("(b)", (False,)))
         elif method == "AboutToShowGroup":
@@ -382,6 +382,10 @@ class TopBarIndicator:
             invocation.return_dbus_error(
                 "org.freedesktop.DBus.Error.UnknownMethod", f"Unknown method {method}"
             )
+
+    def _dispatch_menu_event(self, item_id: int, event: str) -> bool:
+        self.activate_menu_item(item_id, event)
+        return GLib.SOURCE_REMOVE
 
     def activate_menu_item(self, item_id: int, event: str = "clicked") -> bool:
         """Run a menu action, returning whether the event was handled."""
