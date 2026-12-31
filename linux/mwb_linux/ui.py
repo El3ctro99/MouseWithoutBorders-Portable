@@ -40,6 +40,7 @@ from .updater import (
     check_for_update,
     download_release,
     install_package,
+    installed_update_version,
     schedule_relaunch,
 )
 from .widgets import (
@@ -1309,12 +1310,13 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def check() -> None:
             try:
+                current = installed_update_version(__version__)
                 release = check_for_update(__version__)
             except Exception as exc:
                 LOGGER.info("update check unavailable: %s", exc)
-                GLib.idle_add(self._finish_update_check, None, manual, False)
+                GLib.idle_add(self._finish_update_check, None, manual, False, __version__)
             else:
-                GLib.idle_add(self._finish_update_check, release, manual, True)
+                GLib.idle_add(self._finish_update_check, release, manual, True, current)
 
         threading.Thread(target=check, name="mwb-update-check", daemon=True).start()
 
@@ -1323,6 +1325,7 @@ class MainWindow(Gtk.ApplicationWindow):
         release: UpdateRelease | None,
         manual: bool,
         succeeded: bool,
+        current: str,
     ) -> bool:
         self._update_check_running = False
         self.update_refresh.set_sensitive(True)
@@ -1334,20 +1337,20 @@ class MainWindow(Gtk.ApplicationWindow):
             return GLib.SOURCE_REMOVE
         if release is None:
             if manual:
-                self.update_status.set_text(f"Up to date ({__version__})")
+                self.update_status.set_text(f"Up to date ({current})")
             return GLib.SOURCE_REMOVE
         self.update_status.set_text(f"Version {release.version} available")
         if manual or self._announced_update != release.version:
             self._announced_update = release.version
-            self._show_update_available(release)
+            self._show_update_available(release, current)
         return GLib.SOURCE_REMOVE
 
-    def _show_update_available(self, release: UpdateRelease) -> None:
+    def _show_update_available(self, release: UpdateRelease, current: str) -> None:
         self.present()
         dialog = Gtk.AlertDialog()
         dialog.set_message("A new version is available")
         dialog.set_detail(
-            f"Current version: {__version__}\nLatest version: {release.version}\n\n"
+            f"Current version: {current}\nLatest version: {release.version}\n\n"
             "Mouse without Borders will remain open while the update downloads "
             "and installs, then close and relaunch automatically."
         )

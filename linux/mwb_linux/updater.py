@@ -18,6 +18,12 @@ from typing import Callable
 
 REPOSITORY = "NaveDanan/Mouse-Without-Borders-for-Linux"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+NOBARA_REPOSITORY = "El3ctro99/MouseWithoutBorders-Portable"
+NOBARA_RELEASES_URL = f"https://api.github.com/repos/{NOBARA_REPOSITORY}/releases"
+NOBARA_TAG = re.compile(r"mwb-nobara-v([0-9]+\.[0-9]+\.[0-9]+)-test\.([1-9][0-9]*)")
+NOBARA_VERSION = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)-0\.([1-9][0-9]*)\.nobara44")
+RPM_MAGIC = bytes.fromhex("ed ab ee db")
+RPM_QUERY_FORMAT = "%{NAME} %{VERSION}-%{RELEASE} %{ARCH}"
 PACKAGE_NAME = "powertoys-mouse-without-borders"
 REQUEST_TIMEOUT = 10.0
 MAX_RELEASE_RESPONSE = 1024 * 1024
@@ -29,17 +35,47 @@ class UpdateError(RuntimeError):
     """An update could not be checked, downloaded, or installed safely."""
 
 
-def automatic_install_supported() -> bool:
-    """Return whether this installation can safely apply a DEB update."""
+def _is_nobara44() -> bool:
+    try:
+        release = platform.freedesktop_os_release()
+    except OSError:
+        return False
+    return release.get("ID") == "nobara" and release.get("VERSION_ID") == "44"
 
-    return not os.environ.get("APPIMAGE") and all(
-        shutil.which(command) for command in ("apt-get", "dpkg-query")
-    )
+
+def automatic_install_supported() -> bool:
+    """Return whether the system has the tools for its supported package type."""
+    if os.environ.get("APPIMAGE"):
+        return False
+    tools = ("dnf", "rpm", "pkexec") if _is_nobara44() else ("apt-get", "dpkg-query")
+    return all(shutil.which(command) for command in tools)
+
+
+def _rpm_identity(
+    package: Path | None = None,
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> tuple[str, str, str]:
+    command = ["/usr/bin/rpm", "-q", "--queryformat", RPM_QUERY_FORMAT]
+    command.extend(["-p", str(package)] if package else [PACKAGE_NAME])
+    try:
+        name, version, architecture = runner(
+            command, capture_output=True, text=True, timeout=5, check=True
+        ).stdout.split()
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise UpdateError("could not read the RPM package identity") from exc
+    return name, version, architecture
+
+
+def installed_update_version(default_version: str) -> str:
+    if _is_nobara44() and not os.environ.get("APPIMAGE"):
+        return _rpm_identity()[1]
+    return default_version
 
 
 @dataclass(frozen=True, slots=True)
 class UpdateRelease:
-    """A newer stable GitHub release and its architecture-specific package."""
+    """A newer GitHub release and its architecture-specific package."""
 
     version: str
     tag: str
@@ -114,6 +150,15 @@ def _release_from_payload(
         return None
 
     expected_name = f"{PACKAGE_NAME}_{latest_version}_{architecture}.deb"
+    release = _package_from_release(payload, REPOSITORY, tag, latest_version, expected_name)
+    if release is None:
+        raise UpdateError(f"the release has no {architecture} package")
+    return release
+
+
+def _package_from_release(
+    payload: dict, repository: str, tag: str, version: str, expected_name: str
+) -> UpdateRelease | None:
     assets = payload.get("assets")
     if not isinstance(assets, list):
         raise UpdateError("the release does not contain package assets")
@@ -126,11 +171,11 @@ def _release_from_payload(
         None,
     )
     if asset is None:
-        raise UpdateError(f"the release has no {architecture} package")
+        return None
 
     asset_url = str(asset.get("browser_download_url", ""))
-    trusted_prefix = f"https://github.com/{REPOSITORY}/releases/download/"
-    if not asset_url.startswith(trusted_prefix):
+    expected_url = f"https://github.com/{repository}/releases/download/{tag}/{expected_name}"
+    if asset_url != expected_url:
         raise UpdateError("the release package has an untrusted download URL")
     digest = str(asset.get("digest", ""))
     if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
@@ -139,21 +184,66 @@ def _release_from_payload(
         size = int(asset.get("size", 0))
     except (TypeError, ValueError) as exc:
         raise UpdateError("the release package has an invalid size") from exc
-    if size <= len(DEBIAN_ARCHIVE_MAGIC):
+    if size <= len(RPM_MAGIC if expected_name.endswith(".rpm") else DEBIAN_ARCHIVE_MAGIC):
         raise UpdateError("the release package has an invalid size")
 
-    page_url = str(payload.get("html_url", ""))
-    if not page_url.startswith(f"https://github.com/{REPOSITORY}/releases/"):
-        page_url = f"https://github.com/{REPOSITORY}/releases/tag/{tag}"
     return UpdateRelease(
-        version=latest_version,
+        version=version,
         tag=tag,
-        page_url=page_url,
+        page_url=f"https://github.com/{repository}/releases/tag/{tag}",
         asset_name=expected_name,
         asset_url=asset_url,
         asset_size=size,
         sha256=digest.split(":", 1)[1].lower(),
     )
+
+
+def _read_release_json(url: str, opener: Callable[..., object] | None, timeout: float):
+    try:
+        response = _open(opener, _request(url), timeout=timeout)
+        with response:  # type: ignore[attr-defined]
+            data = response.read(MAX_RELEASE_RESPONSE + 1)  # type: ignore[attr-defined]
+    except (OSError, TimeoutError) as exc:
+        raise UpdateError("could not contact GitHub") from exc
+    if len(data) > MAX_RELEASE_RESPONSE:
+        raise UpdateError("GitHub returned oversized release metadata")
+    try:
+        return json.loads(data)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise UpdateError("GitHub returned invalid release metadata") from exc
+
+
+def _check_nobara_release(opener, timeout: float) -> UpdateRelease | None:
+    name, installed, architecture = _rpm_identity()
+    current = NOBARA_VERSION.fullmatch(installed)
+    if name != PACKAGE_NAME or current is None or architecture not in ("x86_64", "aarch64"):
+        raise UpdateError("the installed package is outside the Nobara 44 update channel")
+    best_key = (*version_key(current[1]), int(current[2]))
+    best = None
+    for page in range(1, 11):
+        releases = _read_release_json(
+            f"{NOBARA_RELEASES_URL}?per_page=30&page={page}", opener, timeout
+        )
+        if not isinstance(releases, list):
+            raise UpdateError("GitHub returned invalid release metadata")
+        for payload in releases:
+            if not isinstance(payload, dict) or payload.get("draft") or not payload.get("published_at"):
+                continue
+            tag = str(payload.get("tag_name", ""))
+            match = NOBARA_TAG.fullmatch(tag)
+            if match is None:
+                continue
+            key = (*version_key(match[1]), int(match[2]))
+            if key <= best_key:
+                continue
+            version = f"{match[1]}-0.{match[2]}.nobara44"
+            asset_name = f"{PACKAGE_NAME}-{version}.{architecture}.rpm"
+            release = _package_from_release(payload, NOBARA_REPOSITORY, tag, version, asset_name)
+            if release:
+                best, best_key = release, key
+        if len(releases) < 30:
+            return best
+    raise UpdateError("too many GitHub release pages")
 
 
 def check_for_update(
@@ -163,25 +253,12 @@ def check_for_update(
     opener: Callable[..., object] | None = None,
     timeout: float = REQUEST_TIMEOUT,
 ) -> UpdateRelease | None:
-    """Return the latest compatible stable release when it is newer."""
+    """Return the latest compatible release when it is newer."""
 
-    try:
-        response = _open(opener, _request(LATEST_RELEASE_URL), timeout=timeout)
-        with response:  # type: ignore[attr-defined]
-            data = response.read(MAX_RELEASE_RESPONSE + 1)  # type: ignore[attr-defined]
-    except (OSError, TimeoutError) as exc:
-        raise UpdateError("could not contact GitHub") from exc
-    if len(data) > MAX_RELEASE_RESPONSE:
-        raise UpdateError("GitHub returned oversized release metadata")
-    try:
-        payload = json.loads(data)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise UpdateError("GitHub returned invalid release metadata") from exc
-    return _release_from_payload(
-        payload,
-        current_version,
-        architecture or system_architecture(),
-    )
+    if _is_nobara44() and not os.environ.get("APPIMAGE"):
+        return _check_nobara_release(opener, timeout)
+    payload = _read_release_json(LATEST_RELEASE_URL, opener, timeout)
+    return _release_from_payload(payload, current_version, architecture or system_architecture())
 
 
 def default_download_directory() -> Path:
@@ -228,9 +305,10 @@ def download_release(
         if digest.hexdigest() != release.sha256:
             raise UpdateError("the downloaded package failed SHA-256 verification")
         temporary = Path(temporary_name)
+        magic = RPM_MAGIC if release.asset_name.endswith(".rpm") else DEBIAN_ARCHIVE_MAGIC
         with temporary.open("rb") as package:
-            if package.read(len(DEBIAN_ARCHIVE_MAGIC)) != DEBIAN_ARCHIVE_MAGIC:
-                raise UpdateError("the downloaded file is not a Debian package")
+            if package.read(len(magic)) != magic:
+                raise UpdateError("the downloaded file is not a valid package")
         os.chmod(temporary, 0o600)
         os.replace(temporary, destination)
         return destination
@@ -252,12 +330,28 @@ def install_package(
     """Install a downloaded package, asking PolicyKit for privilege if needed."""
 
     package = package.resolve(strict=True)
-    apt_get = shutil.which("apt-get")
-    if not apt_get:
-        raise UpdateError("apt-get is unavailable")
-    command = [apt_get, "install", "--yes", str(package)]
+    rpm_update = package.suffix == ".rpm"
+    if rpm_update:
+        if not _is_nobara44():
+            raise UpdateError("this RPM is only supported on Nobara 44")
+        installed_name, installed_version, architecture = _rpm_identity(runner=runner)
+        previous = NOBARA_VERSION.fullmatch(installed_version)
+        target = NOBARA_VERSION.fullmatch(expected_version)
+        if installed_name != PACKAGE_NAME or previous is None or target is None:
+            raise UpdateError("the installed package is outside the Nobara 44 update channel")
+        if (*version_key(target[1]), int(target[2])) <= (*version_key(previous[1]), int(previous[2])):
+            raise UpdateError("the RPM is no longer newer than the installed package")
+        expected_identity = PACKAGE_NAME, expected_version, architecture
+        if _rpm_identity(package, runner=runner) != expected_identity:
+            raise UpdateError("the downloaded RPM has an unexpected package identity")
+        command = ["/usr/bin/dnf", "--assumeyes", "--setopt=install_weak_deps=False", "upgrade", str(package)]
+    else:
+        apt_get = shutil.which("apt-get")
+        if not apt_get:
+            raise UpdateError("apt-get is unavailable")
+        command = [apt_get, "install", "--yes", str(package)]
     if os.geteuid() != 0:
-        pkexec = shutil.which("pkexec")
+        pkexec = "/usr/bin/pkexec" if rpm_update else shutil.which("pkexec")
         if not pkexec:
             raise UpdateError("pkexec is unavailable")
         command.insert(0, pkexec)
@@ -275,6 +369,11 @@ def install_package(
         raise UpdateError("the package installer could not run") from exc
     if result.returncode != 0:
         raise UpdateError("the update was not installed")
+
+    if rpm_update:
+        if _rpm_identity(runner=runner) != expected_identity:
+            raise UpdateError("the installed RPM version could not be verified")
+        return
 
     try:
         installed = runner(

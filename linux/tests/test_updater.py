@@ -9,7 +9,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from mwb_linux.updater import (
+    NOBARA_REPOSITORY,
     PACKAGE_NAME,
+    RPM_MAGIC,
     UpdateError,
     UpdateRelease,
     automatic_install_supported,
@@ -101,6 +103,68 @@ class UpdateCheckTests(unittest.TestCase):
         opener = Mock(side_effect=OSError("offline"))
         with self.assertRaisesRegex(UpdateError, "contact GitHub"):
             check_for_update("0.3.1", architecture="amd64", opener=opener)
+
+
+class NobaraUpdateTests(unittest.TestCase):
+    def payload(self, revision, arch="x86_64", *, draft=False):
+        tag = f"mwb-nobara-v0.8.2-test.{revision}"
+        name = f"{PACKAGE_NAME}-0.8.2-0.{revision}.nobara44.{arch}.rpm"
+        return {
+            "tag_name": tag, "draft": draft, "prerelease": True,
+            "published_at": "2026-12-31T12:00:00Z",
+            "assets": [{
+                "name": name,
+                "browser_download_url": f"https://github.com/{NOBARA_REPOSITORY}/releases/download/{tag}/{name}",
+                "digest": "sha256:" + hashlib.sha256(RPM_MAGIC + b"package").hexdigest(),
+                "size": len(RPM_MAGIC) + 7,
+            }],
+        }
+
+    def test_selects_newest_compatible_rpm_from_own_prereleases(self):
+        releases = [
+            {"tag_name": "mwb-v1.2.0", "published_at": "2026-12-31"},
+            self.payload(30, draft=True), self.payload(20, "aarch64"),
+            self.payload(2), self.payload(10), self.payload(4),
+        ]
+        opener = Mock(return_value=Response(json.dumps(releases).encode()))
+        with patch("mwb_linux.updater._is_nobara44", return_value=True), patch(
+            "mwb_linux.updater._rpm_identity",
+            return_value=(PACKAGE_NAME, "0.8.2-0.3.nobara44", "x86_64"),
+        ):
+            release = check_for_update("0.8.2", opener=opener)
+        self.assertEqual(release.version, "0.8.2-0.10.nobara44")
+        self.assertIn(f"/repos/{NOBARA_REPOSITORY}/releases?", opener.call_args.args[0].full_url)
+        with tempfile.TemporaryDirectory() as directory:
+            result = download_release(
+                release, directory=Path(directory),
+                opener=lambda *_args, **_kwargs: Response(RPM_MAGIC + b"package"),
+            )
+            self.assertEqual(result.read_bytes(), RPM_MAGIC + b"package")
+
+    def test_rpm_identity_is_checked_before_and_after_policykit(self):
+        old = f"{PACKAGE_NAME} 0.8.2-0.3.nobara44 x86_64"
+        new = f"{PACKAGE_NAME} 0.8.2-0.4.nobara44 x86_64"
+        for candidate in (new, new.replace("x86_64", "aarch64")):
+            with self.subTest(candidate=candidate), tempfile.TemporaryDirectory() as directory:
+                package = Path(directory) / "update.rpm"
+                package.touch()
+                runner = Mock(side_effect=[
+                    subprocess.CompletedProcess([], 0, stdout=value)
+                    for value in (old, candidate, "", new)
+                ])
+                with patch("mwb_linux.updater._is_nobara44", return_value=True), patch(
+                    "mwb_linux.updater.os.geteuid", return_value=1000
+                ):
+                    if candidate != new:
+                        with self.assertRaisesRegex(UpdateError, "identity"):
+                            install_package(package, "0.8.2-0.4.nobara44", runner=runner)
+                        self.assertEqual(runner.call_count, 2)
+                    else:
+                        install_package(package, "0.8.2-0.4.nobara44", runner=runner)
+                        command = runner.call_args_list[2].args[0]
+                        self.assertEqual(command[:2], ["/usr/bin/pkexec", "/usr/bin/dnf"])
+                        self.assertEqual(command[-2:], ["upgrade", str(package.resolve())])
+                        self.assertEqual(runner.call_count, 4)
 
 
 class UpdateDownloadTests(unittest.TestCase):

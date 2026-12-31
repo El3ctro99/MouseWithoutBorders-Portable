@@ -1,5 +1,5 @@
 Mouse Without Borders – Nobara 44 KDE tesztcsomag
-0.8.2-0.3.nobara44, x86_64
+0.8.2-0.4.nobara44, x86_64
 
 KDE Waylanden az MWB közvetlenül a Wayland vágólapját használja.
 
@@ -15,6 +15,12 @@ Telepítés
 
 A sudo a Nobara-fiókod jelszavát kéri. A telepítés után megnyílik az MWB.
 Később az alkalmazásmenü Mouse Without Borders pontjából indítható.
+
+Frissítés az alkalmazásból
+
+Az Other Options lapon a Refresh a saját GitHub-tárolónk Nobara-csomagjait
+ellenőrzi. A Check Updates bekapcsolja az ellenőrzést indításkor. Ha van
+új verzió, a Download and Install letölti az RPM-et és jóváhagyást kér.
 
 Párosítás
 

@@ -488,7 +488,7 @@ class UpdateUiTests(unittest.TestCase):
             update_status=SimpleNamespace(set_text=Mock()),
         )
 
-        MainWindow._finish_update_check(form, None, False, False)
+        MainWindow._finish_update_check(form, None, False, False, "0.8.2")
 
         form.update_status.set_text.assert_not_called()
         form.update_refresh.set_sensitive.assert_called_once_with(True)
@@ -516,7 +516,7 @@ class UpdateUiTests(unittest.TestCase):
             _show_update_available=Mock(),
         )
 
-        MainWindow._finish_update_check(form, self.release, False, True)
+        MainWindow._finish_update_check(form, self.release, False, True, "0.8.2")
 
         form.update_status.set_text.assert_not_called()
         form._show_update_available.assert_not_called()
@@ -529,7 +529,7 @@ class UpdateUiTests(unittest.TestCase):
             update_status=SimpleNamespace(set_text=Mock()),
         )
 
-        MainWindow._finish_update_check(form, None, True, True)
+        MainWindow._finish_update_check(form, None, True, True, "0.8.2")
 
         form.update_status.set_text.assert_called_once_with("Up to date (0.8.2)")
 
@@ -543,16 +543,16 @@ class UpdateUiTests(unittest.TestCase):
             _show_update_available=Mock(),
         )
 
-        MainWindow._finish_update_check(form, self.release, False, True)
+        MainWindow._finish_update_check(form, self.release, False, True, "0.8.2")
 
         form.update_status.set_text.assert_called_once_with("Version 0.8.0 available")
-        form._show_update_available.assert_called_once_with(self.release)
+        form._show_update_available.assert_called_once_with(self.release, "0.8.2")
 
     def test_update_dialog_shows_current_and_latest_versions(self):
         dialog = Mock()
         form = SimpleNamespace(present=Mock(), _on_update_choice=Mock())
         with patch("mwb_linux.ui.Gtk.AlertDialog", return_value=dialog):
-            MainWindow._show_update_available(form, self.release)
+            MainWindow._show_update_available(form, self.release, "0.8.2")
 
         form.present.assert_called_once_with()
         detail = dialog.set_detail.call_args.args[0]
