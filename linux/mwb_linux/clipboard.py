@@ -108,37 +108,40 @@ class CommandClipboard:
     """Clipboard access using standard Wayland/X11 command-line clients."""
 
     def __init__(self) -> None:
-        self.wayland = bool(os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-paste"))
+        self.wayland = bool(
+            os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-paste")
+            and shutil.which("wl-copy")
+        )
+        desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+        self._native_kde = self.wayland and "kde" in desktops
         self.x11 = bool(os.environ.get("DISPLAY") and shutil.which("xclip"))
         if not self.wayland and not self.x11:
             raise ClipboardError("install wl-clipboard (Wayland) or xclip (X11)")
 
     @property
     def use_x11(self) -> bool:
-        """Prefer XWayland because GNOME lacks background data-control.
+        """Read and write the same selection throughout a session.
 
-        Without ``zwlr-data-control``, wl-clipboard creates a tiny focused
-        toplevel and waits for a selection offer. Polling that fallback both
-        hangs and flashes a dock item. Mutter's XWayland clipboard bridge is
-        background-safe and mirrors native Wayland selections, so use xclip
-        whenever DISPLAY is available. Native wl-clipboard remains the
-        fallback on compositors that expose no X11 display.
+        KWin supports background data control. Its XWayland selection can
+        be stale when the source is a native KDE app. Keep XWayland on
+        GNOME, where polling wl-paste can create a focused window.
         """
-
-        return self.x11
+        return self.x11 and not self._native_kde
 
     def _run(self, command: list[str], data: bytes | None = None) -> bytes:
         try:
             result = subprocess.run(
                 command,
                 input=data,
-                stdout=subprocess.PIPE,
+                # Clipboard owners keep serving data in a child process. A
+                # pipe inherited by that child makes communicate wait for EOF.
+                stdout=subprocess.PIPE if data is None else subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=True,
                 timeout=3,
                 env=background_environment(),
             )
-            return result.stdout
+            return result.stdout or b""
         except (subprocess.SubprocessError, OSError) as exc:
             raise ClipboardError(str(exc)) from exc
 
@@ -177,9 +180,14 @@ class CommandClipboard:
                     ["xclip", "-selection", "clipboard", "-t", "UTF8_STRING", "-o"]
                 )
             else:
-                output = self._run(
-                    ["wl-paste", "--no-newline", "--type", "text/plain;charset=utf-8"]
-                )
+                for mime in ("text/plain;charset=utf-8", "text/plain", "UTF8_STRING"):
+                    try:
+                        output = self._run(["wl-paste", "--no-newline", "--type", mime])
+                        break
+                    except ClipboardError:
+                        continue
+                else:
+                    return None
             return output.decode("utf-8")
         except (ClipboardError, UnicodeDecodeError):
             return None

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 package_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-rpm_name=powertoys-mouse-without-borders-0.8.2-0.1.nobara44.x86_64.rpm
+rpm_name=powertoys-mouse-without-borders-0.8.2-0.3.nobara44.x86_64.rpm
 
 if [[ $(id -u) -eq 0 ]]; then
     echo 'A bejelentkezett asztali felhasználóként indítsd: bash install.sh' >&2
@@ -21,6 +21,7 @@ cd -- "$package_dir"
 sha256sum --check SHA256SUMS
 sudo dnf install -y --setopt=install_weak_deps=False "./$rpm_name" xdg-desktop-portal-kde
 systemctl --user daemon-reload
+systemctl --user try-restart app-io.github.NaveDanan.MouseWithoutBorders.service
 echo
 echo 'Telepítve. Ugyanazt a biztonsági kulcsot add meg, amelyet a Windows laptop használ.'
 echo 'A titkosítási profil legyen random-100k. A KDE engedélykéréseit fogadd el.'

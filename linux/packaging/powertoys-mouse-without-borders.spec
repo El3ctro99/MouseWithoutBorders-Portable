@@ -4,7 +4,7 @@
 
 Name:           powertoys-mouse-without-borders
 Version:        @VERSION@
-Release:        0.1.nobara44%{?dist}
+Release:        0.3.nobara44%{?dist}
 Summary:        MWB Linux client adapted for Nobara 44 and the portable Windows fork
 License:        MIT
 URL:            https://github.com/NaveDanan/Mouse-Without-Borders-for-Linux
@@ -96,6 +96,14 @@ install -m 0644 THIRD-PARTY-NOTICES.md \
 %{_udevrulesdir}/60-powertoys-mouse-without-borders-uinput.rules
 
 %changelog
+* Thu Dec 31 2026 El3ctro99 - 0.8.2-0.3.nobara44
+- Prefer native KDE Wayland clipboard for text and file selections.
+
+* Sat Dec 12 2026 El3ctro99 - 0.8.2-0.2.nobara44
+- Make XWayland drag helpers optional and keep clipboard file transfer independent.
+- Avoid timeouts when clipboard owners keep running after a write.
+- Isolate concurrent downloads and preserve existing destination entries.
+
 * Tue Dec 08 2026 El3ctro99 - 0.8.2-0.1.nobara44
 - Correct Hungarian Windows outgoing key codes, including the ISO key.
 

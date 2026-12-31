@@ -276,6 +276,44 @@ class FileTransferTests(unittest.TestCase):
         self.assertEqual(packets[0].machine_name, "linux")
         self.assertEqual(manager._expected_push_id, 20)
 
+    def test_default_switch_skips_both_drag_windows_and_keeps_clipboard(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "copy.txt"
+            path.write_bytes(b"copy")
+            manager, _ = self._manager("linux", 10, path.parent, CryptoProfile.LEGACY_50K)
+            manager.config.machine_matrix = ["linux", "windows", "", ""]
+            with (
+                patch.dict(os.environ, DISPLAY=":99"),
+                patch("mwb_linux.file_transfer.subprocess.Popen") as popen,
+                patch("mwb_linux.file_transfer.threading.Thread") as thread,
+            ):
+                manager._start_drag_monitor()
+                manager.control_changed(20)
+                request = Packet()
+                request.type = PackageType.EXPLORER_DRAG_DROP
+                request.src = 20
+                request.dest = 10
+                manager.process_packet(request)
+                self.assertEqual(popen.call_count, 0)
+                thread.assert_not_called()
+            manager.set_clipboard_file(path)
+            self.assertEqual(manager.send_packet.call_args.args[0].type, PackageType.CLIPBOARD)
+            stream = Mock()
+            manager._send_requested_file(stream, 0)
+            self.assertEqual(stream.send.call_args.args[0][:4], b"copy")
+
+    def test_drag_edge_opt_in_starts_monitor(self):
+        manager, _ = self._manager("linux", 10, None, CryptoProfile.LEGACY_50K)
+        manager.config.machine_matrix = ["linux", "windows", "", ""]
+        manager.config.other_options["use_drag_edge"] = True
+        with (
+            patch.dict(os.environ, DISPLAY=":99"),
+            patch("mwb_linux.file_transfer.subprocess.Popen") as popen,
+            patch("mwb_linux.file_transfer.threading.Thread"),
+        ):
+            manager._start_drag_monitor()
+            self.assertEqual(popen.call_args.args[0][-1], "_drag-monitor")
+
     def test_linux_drag_probe_advertises_then_targets_the_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "drag me.txt"
@@ -290,6 +328,7 @@ class FileTransferTests(unittest.TestCase):
                 Mock(),
                 drag_probe=lambda: path,
             )
+            manager.config.other_options["use_drag_edge"] = True
             request = Packet()
             request.type = PackageType.EXPLORER_DRAG_DROP
             request.src = 20
@@ -324,6 +363,7 @@ class FileTransferTests(unittest.TestCase):
                 Mock(),
                 drag_probe=lambda: path,
             )
+            manager.config.other_options["use_drag_edge"] = True
 
             manager.control_changed(20)
             deadline = time.monotonic() + 2
@@ -501,6 +541,7 @@ class FileTransferTests(unittest.TestCase):
                 Mock(),
                 drag_probe=slow_probe,
             )
+            manager.config.other_options["use_drag_edge"] = True
             manager.control_changed(20)
             self.assertTrue(entered.wait(1))
             cancelled = Packet()
@@ -540,6 +581,47 @@ class FileTransferTests(unittest.TestCase):
 
         self.assertTrue(started.wait(1))
         self.assertEqual(source_ids, [20])
+
+    def test_clipboard_download_preserves_concurrent_partial_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manager, peer = self._manager("linux", 10, root, CryptoProfile.LEGACY_50K)
+            partial = root / "report.txt.part"
+            stream = Mock()
+            stream.receive.side_effect = ["3*report.txt".encode("utf-16le"), b"new"]
+
+            def choose(directory, name):
+                result = unique_destination(directory, name)
+                # Another transfer reserves the same name just after the check.
+                if not partial.exists():
+                    partial.write_bytes(b"other transfer")
+                return result
+
+            with patch("mwb_linux.file_transfer.unique_destination", side_effect=choose):
+                received = manager._receive_file(stream, peer, clipboard=True)
+            self.assertEqual(partial.read_bytes(), b"other transfer")
+            self.assertEqual(received.read_bytes(), b"new")
+            self.assertEqual(received.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(set(root.iterdir()), {received, partial})
+
+    def test_interrupted_clipboard_download_removes_only_its_own_partial(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manager, peer = self._manager("linux", 10, root, CryptoProfile.LEGACY_50K)
+            existing = root / "report.txt"
+            existing.write_bytes(b"original")
+            stream = Mock()
+            stream.receive.side_effect = ["3*report.txt".encode("utf-16le"), EOFError()]
+            with self.assertRaises(EOFError):
+                manager._receive_file(stream, peer, clipboard=True)
+            self.assertEqual(list(root.iterdir()), [existing])
+            self.assertEqual(existing.read_bytes(), b"original")
+
+    def test_broken_symlink_is_not_a_free_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "report.txt").symlink_to(root / "absent")
+            self.assertEqual(unique_destination(root, "report.txt").name, "report (1).txt")
 
     def test_remote_paths_are_sanitized_and_existing_files_are_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:

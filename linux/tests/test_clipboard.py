@@ -1,5 +1,6 @@
 import os
 import random
+import subprocess
 import threading
 import tempfile
 from pathlib import Path
@@ -63,6 +64,38 @@ class ClipboardTests(unittest.TestCase):
         self.assertTrue(adapter.x11)
         self.assertTrue(adapter.use_x11)
 
+    def test_kde_native_text_and_dolphin_file_with_xwayland_present(self):
+        env = {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0", "XDG_CURRENT_DESKTOP": "KDE:Plasma"}
+        with patch.dict(os.environ, env, clear=True), patch("shutil.which", return_value="/bin/tool"):
+            adapter = CommandClipboard()
+        self.assertFalse(adapter.use_x11)
+        sent, files = [], []
+        manager = ClipboardManager(sent.append, adapter=adapter, file_changed=files.append)
+        path = Path(__file__).resolve()
+        with patch.object(adapter, "_run", side_effect=[
+            b"text/plain", ClipboardError("no charset"), "árvíz".encode(),
+            b"text/plain\ntext/uri-list", path.as_uri().encode(), b"", b"",
+        ]) as run:
+            manager._poll_once()
+            self.assertEqual(decode_text(bytes().join(packet.clipboard_payload for packet in sent[:-1])), "árvíz")
+            count = len(sent)
+            manager._poll_once()
+            self.assertEqual(files[-1], path)
+            self.assertEqual(len(sent), count)
+            adapter.set_text("ok")
+            adapter.set_file(path)
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertEqual([cmd[0] for cmd in commands], ["wl-paste"] * 5 + ["wl-copy"] * 2)
+            self.assertEqual(commands[2][-1], "text/plain")
+            self.assertEqual(commands[4][-1], "text/uri-list")
+
+    def test_kde_missing_wayland_writer_keeps_xclip_for_both_directions(self):
+        env = {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0", "XDG_CURRENT_DESKTOP": "KDE"}
+        with patch.dict(os.environ, env, clear=True), patch(
+            "shutil.which", side_effect=lambda name: None if name == "wl-copy" else name
+        ):
+            self.assertTrue(CommandClipboard().use_x11)
+
     def test_command_helpers_do_not_inherit_desktop_activation(self):
         adapter = CommandClipboard.__new__(CommandClipboard)
         with (
@@ -85,6 +118,22 @@ class ClipboardTests(unittest.TestCase):
         self.assertNotIn("GIO_LAUNCHED_DESKTOP_FILE", environment)
         self.assertNotIn("GIO_LAUNCHED_DESKTOP_FILE_PID", environment)
         self.assertNotIn("XDG_ACTIVATION_TOKEN", environment)
+
+    def test_background_clipboard_writers_do_not_hold_a_stdout_pipe(self):
+        adapter = CommandClipboard.__new__(CommandClipboard)
+        adapter._native_kde = False
+        for x11 in (True, False):
+            adapter.x11 = x11
+            with self.subTest(x11=x11), patch("subprocess.run") as run:
+                run.return_value.stdout = None
+                adapter.set_file(Path("/tmp/example.txt"))
+                adapter.set_text("")
+                adapter.set_image(b"png")
+                for call in run.call_args_list:
+                    self.assertEqual(call.kwargs["stdout"], subprocess.DEVNULL)
+                run.return_value.stdout = b"text/uri-list\n"
+                self.assertEqual(adapter.available_types(), ("text/uri-list",))
+                self.assertEqual(run.call_args.kwargs["stdout"], subprocess.PIPE)
 
     def test_single_file_uri_and_remote_echo_suppression(self):
         with tempfile.TemporaryDirectory() as directory:

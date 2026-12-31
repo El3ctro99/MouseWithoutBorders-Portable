@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -151,17 +152,13 @@ def unique_destination(directory: Path, filename: str) -> Path:
     """Choose a collision-free destination without overwriting user files."""
 
     candidate = directory / filename
-    if not candidate.exists() and not candidate.with_name(
-        candidate.name + ".part"
-    ).exists():
+    if not os.path.lexists(candidate) and not os.path.lexists(directory / (filename + ".part")):
         return candidate
     suffix = candidate.suffix
     stem = candidate.name[: -len(suffix)] if suffix else candidate.name
     for index in range(1, 10_000):
         candidate = directory / f"{stem} ({index}){suffix}"
-        if not candidate.exists() and not candidate.with_name(
-            candidate.name + ".part"
-        ).exists():
+        if not os.path.lexists(candidate) and not os.path.lexists(directory / (candidate.name + ".part")):
             return candidate
     raise FileTransferError("could not choose a free destination filename")
 
@@ -550,6 +547,9 @@ class FileTransferManager:
         self.status_callback(f"Dragging {path.name} to the other computer")
 
     def _start_drag_probe(self) -> None:
+        # A normal machine switch must not put a temporary window under the pointer.
+        if not self.config.other_options.get("use_drag_edge"):
+            return
         with self._lock:
             if (
                 self._stop.is_set()
@@ -612,7 +612,8 @@ class FileTransferManager:
 
     def _start_drag_monitor(self) -> None:
         if (
-            self._stop.is_set()
+            not self.config.other_options.get("use_drag_edge")
+            or self._stop.is_set()
             or not os.environ.get("DISPLAY")
             or self._drag_monitor_process is not None
         ):
@@ -1084,11 +1085,15 @@ class FileTransferManager:
         if shutil.disk_usage(root).free < size:
             raise FileTransferError("not enough free disk space for the dragged file")
         destination = unique_destination(root, filename)
-        partial = destination.with_name(destination.name + ".part")
+        # A clipboard download can overlap a drop with the same basename.
+        # Give each transfer its own private inode before entering cleanup.
+        temporary = tempfile.NamedTemporaryFile(
+            dir=root, prefix=".mwb-", suffix=".part", delete=False
+        )
+        partial = Path(temporary.name)
         remaining = size
         try:
-            with partial.open("xb") as output:
-                os.chmod(partial, 0o600)
+            with temporary as output:
                 while remaining:
                     wanted = min(remaining, TRANSFER_CHUNK_SIZE)
                     encrypted_size = int(math.ceil(wanted / 16)) * 16
@@ -1106,12 +1111,7 @@ class FileTransferManager:
                     break
                 except FileExistsError:
                     destination = unique_destination(root, filename)
-            partial.unlink()
-        except Exception:
-            try:
-                partial.unlink()
-            except FileNotFoundError:
-                pass
-            raise
+        finally:
+            partial.unlink(missing_ok=True)
         LOGGER.info("received %s bytes from %s as %s", size, peer.name, destination)
         return destination

@@ -64,6 +64,9 @@ OTHER_OPTION_DEFAULTS: dict[str, bool] = {
     # Raw relative deltas can drift from the compositor cursor. Do not enable
     # estimated capture implicitly for existing kernel-injection users.
     "use_kernel_capture": False,
+    # XWayland drop targets can intercept clicks at the screen edge.
+    # Clipboard file transfers and portal switching need no drop targets.
+    "use_drag_edge": False,
 }
 
 #: Single-letter accelerators shown on the Other Options tab. ``Disable``

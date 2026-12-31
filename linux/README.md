@@ -5,9 +5,17 @@ Nobara adaptation defaults to a Hungarian Windows receiver. For an English
 receiver, set `windows_keyboard_layout` to `us` in the Linux config JSON.
 This option is preserved when applying settings. The default is `hu`.
 
-Download the Nobara 44 KDE x86-64 test ZIP from the
-[Nobara release](https://github.com/El3ctro99/MouseWithoutBorders-Portable/releases/tag/mwb-nobara-v0.8.2-test.1),
-extract it, open a terminal in its folder, and run `bash install.sh`.
+RPM revision 0.3 prefers wl-clipboard on KDE Wayland for both reading and writing.
+
+Since RPM revision 0.2, **Other Options → Experimental: Drag Edge for outgoing files**
+defaults to off. This keeps both XWayland drop windows out of the way of clicks
+and KDE screen switching. Leave **Share Clipboard** and **Transfer file** enabled
+to copy a single file with Ctrl+C and Ctrl+V. Enabling Drag Edge may intercept
+clicks along the screen border.
+
+Extract the Nobara 44 KDE x86-64 test ZIP, open a terminal in its folder,
+and run `bash install.sh`. Finish transfers first as the installer restarts
+the user service if it is already running.
 See [Hungarian installation instructions](nobara/OLVASS-EL.txt) and
 [validation and remaining work](docs/NOBARA44_VALIDATION.md).
 
@@ -56,7 +64,7 @@ page. The release provides these files:
 | Distribution | x86-64 | ARM64 |
 | --- | --- | --- |
 | Debian/Ubuntu | `powertoys-mouse-without-borders_0.8.1_amd64.deb` | `powertoys-mouse-without-borders_0.8.1_arm64.deb` |
-| Fedora/RHEL-style | `powertoys-mouse-without-borders-0.8.2-0.1.nobara44.x86_64.rpm` | `powertoys-mouse-without-borders-0.8.2-0.1.nobara44.aarch64.rpm` |
+| Fedora/RHEL-style | `powertoys-mouse-without-borders-0.8.2-0.3.nobara44.x86_64.rpm` | `powertoys-mouse-without-borders-0.8.2-0.3.nobara44.aarch64.rpm` |
 | Portable AppImage | `Mouse-Without-Borders-0.8.1-x86_64.AppImage` | `Mouse-Without-Borders-0.8.1-aarch64.AppImage` |
 
 Debian or Ubuntu:
@@ -69,7 +77,7 @@ powertoys-mouse-without-borders
 Fedora or another RPM-based distribution:
 
 ```sh
-sudo dnf install ./powertoys-mouse-without-borders-0.8.2-0.1.nobara44.x86_64.rpm
+sudo dnf install ./powertoys-mouse-without-borders-0.8.2-0.3.nobara44.x86_64.rpm
 powertoys-mouse-without-borders
 ```
 

@@ -1,9 +1,13 @@
 Mouse Without Borders – Nobara 44 KDE tesztcsomag
-0.8.2-0.1.nobara44, x86_64
+0.8.2-0.3.nobara44, x86_64
+
+KDE Waylanden az MWB közvetlenül a Wayland vágólapját használja.
 
 Telepítés
 
-1. A ZIP-et másold a Nobara gépre, és csomagold ki egy mappába.
+1. Várd meg a folyamatban lévő fájlmásolások végét. Frissítéskor a futó
+   MWB-szolgáltatás újraindul, a távoli vezérlés rövid időre megszakad.
+   A ZIP-et másold a Nobara gépre, és csomagold ki egy új mappába.
 2. A mappában jobb kattintás, majd Megnyitás terminálban.
 3. Futtasd ezt a parancsot.
 
@@ -26,6 +30,12 @@ A KDE a távoli vezérléshez és bemenetátadáshoz engedélyt kérhet.
 A Use direct kernel input beállítás kezdetben maradjon kikapcsolva.
 
 Ellenőrzés
+
+Az Other Options lapon az „Experimental: Drag Edge for outgoing files”
+alapból ki van kapcsolva. Így a képernyő szélén szabadon lehet kattintani.
+Az egérváltáshoz hagyd bekapcsolva az Easy Mouse funkciót. Egy fájl
+átviteléhez a Share Clipboard és a Transfer file legyen bekapcsolva.
+Használd a Ctrl+C, majd a másik gépen a Ctrl+V billentyűkombinációt.
 
 Elsőként az egérrel és billentyűzettel válts a két gép között.
 Utána másolj rövid szöveget mindkét irányban, majd próbálj képernyőképet.

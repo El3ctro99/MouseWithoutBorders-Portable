@@ -121,6 +121,7 @@ RIGHT_OPTIONS = (
     ("block_mouse_at_corners", "Block mouse at screen corners", False),
     ("use_key_mappings", "Use Key Mappings", False),
     ("show_status_messages", "Show clipboard/network status messages", False),
+    ("use_drag_edge", "Experimental: Drag Edge for outgoing files", False),
 )
 
 #: Options stored directly on Config rather than in Config.other_options.
@@ -698,6 +699,11 @@ class MainWindow(Gtk.ApplicationWindow):
             column.set_hexpand(True)
             for key, caption, indented in options:
                 button = check_button(caption)
+                if key == "use_drag_edge":
+                    button.set_tooltip_text(
+                        "With Transfer file enabled, use XWayland windows to detect file drags. "
+                        "They can block clicks at the screen edge. Ctrl+C and Ctrl+V work without them."
+                    )
                 if indented:
                     button.set_margin_start(20)
                 self.option_buttons[key] = button
