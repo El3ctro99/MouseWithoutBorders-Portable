@@ -4,6 +4,10 @@
 
 <h1 align="center">Mouse Without Borders — Portable</h1>
 
+A Nobara 44 KDE Wayland test client is available in [linux](linux/README.md).
+Its shared-key handling is adapted for this Windows fork. Physical
+Windows-to-Nobara input and clipboard validation is pending.
+
 > **1.2.0-preview.4:** About adds a manual updater for this fork's normal
 > application. It checks GitHub only when requested and asks before downloading,
 > replacing the EXE and restarting. See the [updater behavior and validation](docs/UPDATER_VALIDATION.md).
